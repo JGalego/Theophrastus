@@ -31,11 +31,6 @@ from theophrastus.settings import Settings
 from theophrastus.sources import MANIFEST, SourceError, SourceTree
 
 SUCCESS, UNSATISFIED, FAILURE = 0, 1, 2
-_COLOURS = {
-    Verdict.PROVEN: "32",
-    Verdict.BOUNDED_PASS: "36",
-    Verdict.COUNTEREXAMPLE: "31",
-}
 
 type Arguments = argparse.Namespace
 type Command = Callable[[Arguments], int]
@@ -110,7 +105,9 @@ async def _list(client: Client, _: Arguments) -> int:
     for project in await client.projects():
         print(f"{project['id']}  {project['name']}  ({project['origin']})")
         for run in project["runs"]:
-            verdicts = ", ".join(f"{count} {name}" for name, count in run["verdicts"].items())
+            verdicts = ", ".join(
+                f"{count} {report.label(Verdict(name))}" for name, count in run["verdicts"].items()
+            )
             print(f"  {run['id']}  {run['status']:<10} {run['objective'][:60]}  {verdicts}")
     return SUCCESS
 
@@ -222,7 +219,9 @@ def _print_run(run: Run) -> None:
 
 
 def _print_property(item: Property) -> None:
-    print(f"\n{_coloured(item.verdict)}  {item.title}  ({item.target.path}:{item.target.symbol})")
+    print(
+        f"\n{report.label(item.verdict)}  {item.title}  ({item.target.path}:{item.target.symbol})"
+    )
     if item.decisive:
         _print_evidence(item.decisive.evidence, "    ", heading=False)
     for assumption in item.added_restrictions:
@@ -233,7 +232,7 @@ def _print_property(item: Property) -> None:
 
 def _print_evidence(evidence: Evidence, indent: str, *, heading: bool = True) -> None:
     if heading:
-        print(f"{indent}{_coloured(evidence.verdict)}")
+        print(f"{indent}{report.label(evidence.verdict)}")
     print(f"{indent}{evidence.reason}")
     if example := evidence.counterexample:
         for step in example.steps:
@@ -245,13 +244,6 @@ def _print_evidence(evidence: Evidence, indent: str, *, heading: bool = True) ->
         print(f"{indent}Assumes ({assumption.kind}): {assumption.condition}")
     for limitation in evidence.limitations:
         print(f"{indent}Limitation: {limitation}")
-
-
-def _coloured(verdict: Verdict | None) -> str:
-    text = report.label(verdict)
-    if verdict is None or not sys.stdout.isatty():
-        return text
-    return f"\033[1;{_COLOURS.get(verdict, '33')}m{text}\033[0m"
 
 
 def _exit_code(verdict: Verdict) -> int:

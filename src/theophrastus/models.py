@@ -1,4 +1,4 @@
-"""Language models behind one small interface. Both providers can run entirely offline."""
+"""Language models behind a common interface. Every provider can run entirely offline."""
 
 import re
 from abc import ABC, abstractmethod

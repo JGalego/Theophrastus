@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 from theophrastus import __version__
 from theophrastus.domain import (
     PASSES,
+    VERDICT_EMOJI,
     VERDICT_MEANING,
     Attempt,
     Evidence,
@@ -39,6 +40,10 @@ _ORIGINS = {
 
 
 def label(verdict: Verdict | None) -> str:
+    return f"{VERDICT_EMOJI[verdict]} {_plain(verdict)}" if verdict else _plain(verdict)
+
+
+def _plain(verdict: Verdict | None) -> str:
     return str(verdict or "not verified").replace("_", " ").upper()
 
 
@@ -254,11 +259,11 @@ def junit(run: Run) -> str:
         verdict = item.verdict
         reason = item.decisive.evidence.reason if item.decisive else ""
         if verdict is Verdict.COUNTEREXAMPLE:
-            ElementTree.SubElement(case, "failure", message=reason, type=label(verdict))
+            ElementTree.SubElement(case, "failure", message=reason, type=_plain(verdict))
         elif verdict not in PASSES:
-            ElementTree.SubElement(case, "error", message=reason, type=label(verdict))
+            ElementTree.SubElement(case, "error", message=reason, type=_plain(verdict))
         else:
-            ElementTree.SubElement(case, "system-out").text = f"{label(verdict)}. {reason}"
+            ElementTree.SubElement(case, "system-out").text = f"{_plain(verdict)}. {reason}"
     return ElementTree.tostring(suite, encoding="unicode", xml_declaration=True)
 
 

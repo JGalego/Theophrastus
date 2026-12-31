@@ -87,7 +87,7 @@ def test_command_line(command: Command, capsys: pytest.CaptureFixture[str], tmp_
     assert command("verify", SOURCE, "Is it right?", "--name", "Averages") == cli.UNSATISFIED
     output = capsys.readouterr().out
     run_id = output.split("Run ")[1].split(":")[0]
-    assert "COUNTEREXAMPLE  Result is right  (moving_average.c:average)" in output
+    assert "🔴 COUNTEREXAMPLE  Result is right  (moving_average.c:average)" in output
     assert "A correction passes the same specification" in output
     assert "Question 1: May it round?" in output
 
@@ -166,5 +166,5 @@ def test_continuous_integration(
 
     (tmp_path / "average.c").write_text(source)
     assert local("ci", "--junit", "junit.xml") == cli.UNSATISFIED
-    assert "Expected PROVEN." in capsys.readouterr().out
+    assert "Expected 🟢 PROVEN." in capsys.readouterr().out
     assert "<failure" in Path("junit.xml").read_text()

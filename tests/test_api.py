@@ -66,7 +66,7 @@ async def test_runs_a_submission_from_upload_to_bundle(tmp_path: Path) -> None:
         assert "'verdict': 'counterexample'" in str(run["properties"])
 
         text = (await client.get(f"/api/runs/{run['id']}/report.md")).text
-        assert "**COUNTEREXAMPLE**" in text
+        assert "**🔴 COUNTEREXAMPLE**" in text
         assert "reproduced it" in text
         assert "The sources were not changed." in text
 

@@ -32,6 +32,14 @@ VERDICT_MEANING = {
     Verdict.UNSUPPORTED: "The code or property is outside what the engine can analyse.",
     Verdict.ERROR: "Verification did not complete because of a technical failure.",
 }
+VERDICT_EMOJI = {
+    Verdict.PROVEN: "🟢",
+    Verdict.BOUNDED_PASS: "🔵",
+    Verdict.COUNTEREXAMPLE: "🔴",
+    Verdict.INCONCLUSIVE: "🟡",
+    Verdict.UNSUPPORTED: "⚪",
+    Verdict.ERROR: "🟣",
+}
 
 
 PASSES = {Verdict.PROVEN, Verdict.BOUNDED_PASS}

@@ -8,7 +8,7 @@
 
 Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a language model you host yourself.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#six-verdicts-and-no-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
 
 </div>
 
@@ -21,15 +21,15 @@ int average(int first, int second) {
 }
 ```
 
-It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers all 18 quintillion pairs of inputs at once, and comes back with this one:
+It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers every possible input at once, and comes back with this:
 
 ```c
 average(-2147483648, -2147483647) == 0
 ```
 
-The average of two numbers near minus two billion is zero, because the sum overflowed. Theophrastus reports a **COUNTEREXAMPLE** and runs the compiled code to confirm it. Add in a wider type, and the same specification comes back as **PROVEN**. That is not "no test failed". It is every pair of inputs, under assumptions the report spells out.
+The average of these large negative numbers is zero, because the sum overflowed. Theophrastus reports a 🔴 **COUNTEREXAMPLE** and runs the compiled code to confirm it. Add in a wider type, and the same specification comes back as 🟢 **PROVEN**. That is not "no test failed". It holds for every input, under assumptions the report spells out.
 
-The same overflow sat in Java's own binary search for [nine years or so](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) before it broke someone's program.
+The same overflow [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
 
 ## How it works
 
@@ -48,16 +48,16 @@ You get a report with every assumption, limitation, tool version and command, an
 
 Language models are good at guessing what code should do and bad at being certain about it. So the model never issues a verdict. It writes specifications, reads failures and suggests what to try next. Every verdict is computed from the output of a verification engine, and a run in which the engine checked nothing counts as an error, never as a pass.
 
-## Six verdicts and no adjectives
+## Verdicts, not adjectives
 
 | Verdict | What it means |
 | --- | --- |
-| **PROVEN** | Established by the engine within the stated model and assumptions. |
-| **BOUNDED PASS** | No violation exists within the stated bounds. Beyond them, unknown. |
-| **COUNTEREXAMPLE** | The engine found a concrete violation. |
-| **INCONCLUSIVE** | The engine could neither establish nor refute the property. |
-| **UNSUPPORTED** | The code or property is outside what the engine can analyse. |
-| **ERROR** | Verification did not complete because of a technical failure. |
+| 🟢 **PROVEN** | Established by the engine within the stated model and assumptions. |
+| 🔵 **BOUNDED PASS** | No violation exists within the stated bounds. Beyond them, unknown. |
+| 🔴 **COUNTEREXAMPLE** | The engine found a concrete violation. |
+| 🟡 **INCONCLUSIVE** | The engine could neither establish nor refute the property. |
+| ⚪ **UNSUPPORTED** | The code or property is outside what the engine can analyse. |
+| 🟣 **ERROR** | Verification did not complete because of a technical failure. |
 
 A bounded pass is useful, but it is not a proof, and Theophrastus never presents it as one.
 
@@ -101,7 +101,7 @@ theophrastus check cbmc average.c average average.spec.c
 ```
 
 ```text
-COUNTEREXAMPLE
+🔴 COUNTEREXAMPLE
 CBMC found inputs that violate: the result lies between the two readings.
     specification:2: first = -2147483648
     specification:3: second = -2147483647

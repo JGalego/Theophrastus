@@ -13,4 +13,4 @@ Small programs to try Theophrastus on. The comments in the code only describe th
 | `rust/max_index.rs` | Correct for non-empty slices of any length. |
 | `verilog/arbiter.v` | Correct. At most one grant is active. |
 | `verilog/fifo_level.v` | Defect. A write is accepted while the FIFO is full. |
-| `lean/Wraparound.lean` | Correct. Both theorems are proved. |
+| `lean/Wraparound.lean` | Correct. The theorems are proved. |
