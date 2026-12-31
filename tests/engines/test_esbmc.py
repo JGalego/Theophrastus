@@ -29,6 +29,16 @@ FIVE_PUSHES = """void harness() {
     for (unsigned i = 0; i < pushes; i++) stack.push(values[i]);
     CHECK(stack.size() <= BoundedStack::kCapacity, "size never exceeds the capacity");
 }"""
+TRANSFER = """void harness() {
+    INPUT(uint32_t, first);
+    INPUT(uint32_t, second);
+    INPUT(uint32_t, amount);
+    INPUT(bool, same);
+    REQUIRE(first <= 1000000 && second <= 1000000, "the bank limits every account");
+    Account accounts[] = {{first}, {second}};
+    transfer(accounts[0], accounts[same ? 0 : 1], amount);
+    CHECK(accounts[0].balance + accounts[1].balance == first + second, "no money appears");
+}"""
 TWO_THREADS = """#include <pthread.h>
 static void *worker(void *) { deposit(1); return nullptr; }
 void harness() {
@@ -60,6 +70,14 @@ async def test_replays_an_out_of_bounds_write(verify: Verify) -> None:
     assert evidence.counterexample is not None
     assert evidence.counterexample.replayed
     assert "out of bounds" in evidence.artifacts["reproducer.log"]
+
+
+async def test_shows_structures_in_a_counterexample(verify: Verify) -> None:
+    evidence = await verify("esbmc", ("transfer.cpp", "transfer"), TRANSFER)
+    assert evidence.verdict is Verdict.COUNTEREXAMPLE, evidence.log
+    assert evidence.counterexample is not None
+    assert evidence.counterexample.replayed
+    assert evidence.counterexample.steps
 
 
 async def test_reports_a_limited_history_as_bounded(verify: Verify) -> None:

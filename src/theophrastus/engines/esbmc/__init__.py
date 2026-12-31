@@ -49,6 +49,8 @@ _CANARY = "theophrastus_canary"
 _STATUS = {"PASSED": "passed", "FAILED": "failed"}
 _VERSION = re.compile(r"ESBMC version (\S+)")
 _SECTION = re.compile(r"^(\S.*), function .+$")
+# ESBMC writes some members as a choice from the whole, such as `{ .size=3 }.size`.
+_MEMBER = re.compile(r"\{.*?\.(\w+)=([^,{}]+?)(?:,.*)? \}\.\1")
 _RESULT = re.compile(r"^\s+([A-Z]+)\s+\[(.+?)\]\s+line\s+(\d+)\s+(.+)$")
 _BASE_CASE = "Checking base case, k ="
 _NO_BODY = re.compile(r"no body for function (\w+)")
@@ -264,8 +266,17 @@ def _counterexample(result: _Result, violations: list[Json]) -> Counterexample:
             label = f"{PurePosixPath(step['file'])}:{step['line']}"
             if not steps or steps[-1].label != label:
                 steps.append(Step(label=label, values={}))
-            steps[-1].values[step["assignment"]["lhs"]] = step["assignment"]["rhs"]
+            steps[-1].values[step["assignment"]["lhs"]] = _render(step["assignment"]["rhs"])
     return Counterexample(violated=result.description, location=result.location, steps=steps)
+
+
+def _render(value: str | Json) -> str:
+    """Writes a value as an initialiser."""
+    if isinstance(value, str):
+        member = _MEMBER.fullmatch(value)
+        return member[2] if member else value
+    members = (f".{name} = {_render(content)}" for name, content in value["members"].items())
+    return f"{{ {', '.join(members)} }}"
 
 
 def _violated(report: Json) -> str:
@@ -278,5 +289,5 @@ def _inputs(violations: list[Json]) -> dict[str, str]:
     values: dict[str, str] = {}
     for step in violations[0]["steps"] if violations else []:
         if step["type"] == "assignment" and step["file"] == SPECIFICATION:
-            values.setdefault(step["assignment"]["lhs"], step["assignment"]["rhs"])
+            values.setdefault(step["assignment"]["lhs"], _render(step["assignment"]["rhs"]))
     return {name: value for name, value in values.items() if name.isidentifier()}
