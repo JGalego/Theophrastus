@@ -10,15 +10,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: installers
-  cancel-in-progress: true
-
 jobs:
   install:
     name: ${{ matrix.os }}
     if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
     runs-on: ${{ matrix.os }}
+    # Skipped jobs do not count here, so they never cancel a job that waits for a runner.
+    concurrency: installers-${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
