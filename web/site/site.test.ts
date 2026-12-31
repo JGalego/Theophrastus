@@ -311,7 +311,7 @@ always @(posedge clk) begin
     if (!started) assume (rst);
     if (started) assert (level <= 8);
 end\`;
-const DIAGNOSIS = { explanation: "It ignores full.", cause: "defect_in_code", advice: "" };
+const DIAGNOSIS = { explanation: "It ignores \`full\`.", cause: "defect_in_code", advice: "" };
 export const downloaded = async () => [];
 export const loadModel = async (model, signal, onProgress, onRead, onText) => async (request) => {
   onRead({ loaded: 1, total: 2 });
@@ -337,7 +337,10 @@ test("shows what the model and the engine do", async ({ page, context }) => {
   await expect(journal.getByRole("textbox", { name: "Draft" })).toContainText("level <= 8");
   await expect(journal.getByText("🔴")).toBeVisible();
   await expect(journal.getByText("Explaining the counterexample.")).toBeVisible();
-  await expect(journal.getByText("It ignores full.")).toBeVisible();
+  const explanation = journal.getByRole("listitem").filter({ hasText: "It ignores full." });
+  const icon = await explanation.locator("svg").boundingBox();
+  const code = await explanation.locator("code").boundingBox();
+  expect(code?.x).toBeGreaterThan(icon?.x as number);
   await expect(page.getByRole("button", { name: "Investigate" })).toBeVisible();
   await expect(journal).toHaveCount(0);
   await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();

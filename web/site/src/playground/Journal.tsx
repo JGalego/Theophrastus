@@ -65,7 +65,9 @@ export function Journal({ entries, reading, draft, language }: Props) {
         return (
           <li key={id}>
             {verdict ? <span>{LABELS[verdict].split(" ", 1)}</span> : <Icon />}
-            <Prose text={message} />
+            <div>
+              <Prose text={message} />
+            </div>
           </li>
         );
       })}
