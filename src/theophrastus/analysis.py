@@ -3,11 +3,8 @@
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
+from importlib import import_module
 
-import tree_sitter_c
-import tree_sitter_cpp
-import tree_sitter_rust
-import tree_sitter_systemverilog
 from tree_sitter import Language as Grammar
 from tree_sitter import Node, Parser
 
@@ -20,11 +17,12 @@ _EXTENSIONS = {
     Language.VERILOG: (".v", ".vh", ".sv", ".svh"),
     Language.LEAN: (".lean",),
 }
+# Imported on first use, because the browser only has the grammar for Verilog.
 _GRAMMARS = {
-    Language.C: tree_sitter_c.language,
-    Language.CPP: tree_sitter_cpp.language,
-    Language.RUST: tree_sitter_rust.language,
-    Language.VERILOG: tree_sitter_systemverilog.language,
+    Language.C: "tree_sitter_c",
+    Language.CPP: "tree_sitter_cpp",
+    Language.RUST: "tree_sitter_rust",
+    Language.VERILOG: "tree_sitter_systemverilog",
 }
 _TRAITS = {
     "for_statement": "loops",
@@ -155,7 +153,7 @@ def text_of(node: Node | None) -> str:
 
 @cache
 def _parser(language: Language) -> Parser:
-    return Parser(Grammar(_GRAMMARS[language]()))
+    return Parser(Grammar(import_module(_GRAMMARS[language]).language()))
 
 
 def _units(path: str, text: str) -> Iterable[Unit]:
