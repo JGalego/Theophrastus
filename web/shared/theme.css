@@ -150,14 +150,21 @@ details > * + * {
 }
 
 .editor {
+  --numbers: 2.5rem;
   min-height: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 6px;
   font-size: 0.875rem;
+  background: var(--surface);
 }
 
 .editor pre {
-  padding: 4px 0 4px 1.875rem;
+  padding: 0.5rem 0 0.5rem calc(var(--numbers) + 0.75rem);
   border: 0;
+  border-radius: 0;
   line-height: 1.6;
+  background: linear-gradient(to right, var(--paper) var(--numbers), transparent 0);
 }
 
 .editor .cm-editor {
@@ -172,11 +179,23 @@ details > * + * {
 
 .editor .cm-gutters {
   border: 0;
+  font-size: 0.75rem;
+  line-height: 1.4rem;
   color: var(--muted);
-  background: none;
+  background: var(--paper);
+}
+
+.editor .cm-lineNumbers .cm-gutterElement {
+  min-width: var(--numbers);
+  padding: 0 0.75rem 0 0.5rem;
+}
+
+.editor .cm-line {
+  padding-left: 0.75rem;
 }
 
 .editor .cm-content {
+  padding: 0.5rem 0;
   caret-color: var(--ink);
 }
 

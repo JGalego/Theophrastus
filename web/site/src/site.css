@@ -526,7 +526,7 @@ progress {
   overflow: auto;
 }
 
-.draft progress {
+.draft :is(progress, .editor) {
   flex: none;
 }
 
