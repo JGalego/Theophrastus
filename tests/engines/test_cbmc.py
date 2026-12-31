@@ -30,13 +30,36 @@ void harness(void) {
     CHECK(found == -1 || values[found] == key, "a result is an index of the key");
 }"""
 
-HEARTBEAT = """void harness(void) {
+HEARTBEAT = """#include <stdlib.h>
+void harness(void) {
     INPUT(size_t, received);
+    INPUT(size_t, space);
     REQUIRE(0 < received && received <= 16384, "a record holds at most 16 KB");
+    REQUIRE(2 + UINT16_MAX <= space && space <= 100000, "the response has room for any length");
     unsigned char *request = malloc(received);
-    unsigned char *response = malloc(2 + UINT16_MAX);
+    unsigned char *response = malloc(space);
     REQUIRE(request != NULL && response != NULL, "there is enough memory");
     CHECK(heartbeat(request, received, response) <= received, "the response is not longer");
+}"""
+
+
+LIBRARY = """#include <stdlib.h>
+#include <string.h>
+void harness(void) {
+    INPUT(int, year);
+    int *years = calloc(1, sizeof(int));
+    REQUIRE(years != NULL, "there is enough memory");
+    CHECK(years[0] == 0, "new memory is empty");
+    memcpy(years, &year, sizeof(int));
+    int *more = realloc(years, 2 * sizeof(int));
+    REQUIRE(more != NULL, "there is enough memory");
+    more[1] = abs(more[0] / 2);
+    CHECK(more[1] >= 0, "the second is positive");
+    CHECK(more[0] == year, "the first moved");
+    CHECK(!is_leap_year(year) || year % 2 == 0, "leap years are even");
+    memset(more, 0, sizeof(int));
+    CHECK(more[0] == 0, "the first is gone");
+    free(more);
 }"""
 
 
@@ -65,6 +88,18 @@ async def test_finds_heartbleed(verify: Verify) -> None:
     assert evidence.counterexample.replayed
     labels = {step.label.partition(":")[0] for step in evidence.counterexample.steps}
     assert labels == {"specification", "heartbleed.c"}
+
+
+async def test_does_not_guess_the_type_of_a_function(verify: Verify) -> None:
+    specification = HEARTBEAT.replace("#include <stdlib.h>\n", "")
+    evidence = await verify("cbmc", ("heartbleed.c", "heartbeat"), specification)
+    assert evidence.verdict is Verdict.ERROR
+    assert evidence.log.startswith("specification:6: function 'malloc' is not declared")
+
+
+async def test_knows_the_functions_of_the_standard_library(verify: Verify) -> None:
+    evidence = await verify("cbmc", ("leap_year.c", "is_leap_year"), LIBRARY)
+    assert evidence.verdict is Verdict.PROVEN, evidence.log
 
 
 async def test_reports_a_limited_search_as_bounded(verify: Verify) -> None:

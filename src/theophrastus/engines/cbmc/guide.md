@@ -19,6 +19,7 @@ CBMC checks memory safety, division by zero, invalid shifts and signed overflow 
 - For a pointer and a length, declare an array of a small fixed size and `BOUND` the length to it.
 - Never declare a pointer with `INPUT`. An arbitrary pointer points nowhere.
 - If the sources call a function they do not define, define it in the specification with the weakest behaviour that is realistic.
+- Include the header of every library function you call, such as `<stdlib.h>` for `malloc`.
 - Loops are unwound automatically. Start with `// unwind: 9` on its own line if you know that more than eight iterations are needed.
 - More checks can be enabled with `// checks: memory-leak, unsigned-overflow, conversion, pointer-overflow, float-overflow, nan`.
 

@@ -119,11 +119,18 @@ def _read(execution: Execution) -> _Output:
             goals += message.get("goals", [])
             if match := _VERSION.match(message.get("program", "")):
                 version = match[1]
-            if message.get("messageType") == "ERROR" and name == "result.json":
+            if name == "result.json" and _is_error(message):
                 place = message.get("sourceLocation", {})
                 prefix = f"{place['file']}:{place['line']}: " if "line" in place else ""
                 errors.append(prefix + message["messageText"])
     return _Output(results, goals, "\n".join(errors), version)
+
+
+def _is_error(message: Json) -> bool:
+    """CBMC only warns about a function without a declaration, whose type it has to guess."""
+    text = message.get("messageText", "")
+    guessed = text.endswith("is not declared") and not _is_builtin(message["sourceLocation"])
+    return guessed or message.get("messageType") == "ERROR"
 
 
 def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int) -> Evidence:
@@ -139,7 +146,7 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
     if execution.timed_out:
         reason = "CBMC reached the time limit."
         return common.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
-    if not output.results:
+    if output.errors or not output.results:
         return common
     if missing := output.failures("no-body"):
         names = ", ".join(sorted({result["property"].rsplit(".", 1)[-1] for result in missing}))
@@ -176,7 +183,7 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
     if evidence.verdict not in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
         return evidence
     function = task.unit.name
-    goals = [g for g in output.goals if g["sourceLocation"].get("function") == function]
+    goals = [g for g in output.goals if _function(g) == function]
     unreached = [g for g in goals if g["status"] != "satisfied"]
     lines = sorted({int(g["sourceLocation"]["line"]) for g in unreached})
     coverage = Coverage(
@@ -194,6 +201,18 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
             update={"verdict": Verdict.INCONCLUSIVE, "reason": reason, "coverage": coverage}
         )
     return evidence.model_copy(update={"coverage": coverage})
+
+
+def _is_builtin(place: Json) -> bool:
+    """Tells whether a place is in the library with which CBMC models functions like `malloc`."""
+    file: str = place.get("file", "")
+    return file.startswith("<builtin")
+
+
+def _function(goal: Json) -> str:
+    """Returns the name of a function without its parameters, which CBMC adds in C++."""
+    name: str = goal["sourceLocation"].get("function", "")
+    return name.partition("(")[0]
 
 
 def _lines(goal: Json, file: str) -> set[int]:
@@ -240,8 +259,8 @@ def _counterexample(result: Json) -> Counterexample:
         place = step.get("sourceLocation", {})
         if step["stepType"] != "assignment" or step["hidden"] or "function" not in place:
             continue
-        if place["file"].startswith("<builtin"):
-            continue  # This is how CBMC models functions such as `malloc`.
+        if _is_builtin(place):
+            continue
         name = step["lhs"]
         if "$" in name or name.startswith("return_value"):
             continue
@@ -267,7 +286,10 @@ def _inputs(results: list[Json]) -> dict[str, str]:
 def _render(value: Json) -> str:
     """Writes a trace value as a C initialiser."""
     if "members" in value:
-        members = (f".{m['name']} = {_render(m['value'])}" for m in value["members"])
+        # In C++, the name of a member includes its type.
+        names = [member["name"].rpartition("::")[2] for member in value["members"]]
+        values = [_render(member["value"]) for member in value["members"]]
+        members = (f".{name} = {text}" for name, text in zip(names, values, strict=True))
         return f"{{ {', '.join(members)} }}"
     if "elements" in value:
         return f"{{ {', '.join(_render(e['value']) for e in value['elements'])} }}"
