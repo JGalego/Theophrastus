@@ -198,4 +198,4 @@ The idea comes from [Aristotle](https://aristotle.harmonic.fun), the verificatio
 
 ## Licence
 
-[Apache 2.0](LICENSE). The engines are separate programs under their own licences.
+[Apache 2.0](LICENSE). The engines are separate programs under [their own licences](NOTICE).

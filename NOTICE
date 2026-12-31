@@ -4,3 +4,18 @@ Copyright 2026 João Galego
 Theophrastus is inspired by Aristotle, a product of Harmonic. It is an independent project. It is not affiliated with, endorsed by or derived from the code of Harmonic.
 
 The logos in the architecture diagram belong to their projects. They identify the tools and do not imply endorsement.
+
+The engines are separate programs. They are not part of this repository. Each one is downloaded from its own project when you build its image:
+
+- CBMC, BSD-4-Clause, https://github.com/diffblue/cbmc
+- ESBMC, Apache-2.0 with parts under BSD-4-Clause and other licences, https://github.com/esbmc/esbmc
+- Kani, Apache-2.0 or MIT, https://github.com/model-checking/kani
+- Verus, MIT, https://github.com/verus-lang/verus
+- Yosys and SymbiYosys, ISC, https://github.com/YosysHQ
+- Bitwuzla, MIT, https://github.com/bitwuzla/bitwuzla
+- Z3, MIT, https://github.com/Z3Prover/z3
+- Icarus Verilog, GPL-2.0, https://github.com/steveicarus/iverilog
+- Lean and Mathlib, Apache-2.0, https://github.com/leanprover
+- Rust, Apache-2.0 or MIT, https://github.com/rust-lang/rust
+
+CBMC and ESBMC ask for this acknowledgement: This product includes software developed by Daniel Kroening, Edmund Clarke, Computer Science Department, University of Oxford, Computer Systems Institute, ETH Zurich, Computer Science Department, Carnegie Mellon University.
