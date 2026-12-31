@@ -1,6 +1,7 @@
 import { ArrowRight, Check, FileText, Package, Square } from "lucide-react";
 import { type SubmitEvent, useEffect, useState } from "react";
 import { PropertyView } from "../../shared/PropertyView";
+import { Prose } from "../../shared/Prose";
 import type { Property, Run, Verdict } from "../../shared/types";
 import { LABELS, VerdictLabel } from "../../shared/VerdictLabel";
 import { explain, type Project, request, send, useResource } from "./api";
@@ -67,7 +68,9 @@ export function RunPage({ id }: { id: string }) {
       {run.understanding && (
         <section>
           <h2>What the code does</h2>
-          <p>{run.understanding}</p>
+          <p>
+            <Prose text={run.understanding} />
+          </p>
           <p className="muted">Written by the model.</p>
         </section>
       )}
@@ -79,7 +82,10 @@ export function RunPage({ id }: { id: string }) {
           <ul>
             {run.exclusions.map(({ subject, reason }) => (
               <li key={subject}>
-                <strong>{subject}</strong> <span className="muted">{reason}</span>
+                <strong>{subject}</strong>{" "}
+                <span className="muted">
+                  <Prose text={reason} />
+                </span>
               </li>
             ))}
           </ul>
@@ -119,7 +125,9 @@ function Progress({ events, active }: { events: Event[]; active: boolean }) {
   return (
     <details className="progress">
       <summary>
-        <span role="status">{active ? latest.message : "Progress"}</span>
+        <span role="status">
+          <Prose text={active ? latest.message : "Progress"} />
+        </span>
       </summary>
       <ol>
         {events.map(({ sequence, at, message }) => (
@@ -127,7 +135,7 @@ function Progress({ events, active }: { events: Event[]; active: boolean }) {
             <time dateTime={at} className="muted">
               {new Date(at).toLocaleTimeString()}
             </time>{" "}
-            {message}
+            <Prose text={message} />
           </li>
         ))}
       </ol>
@@ -167,7 +175,9 @@ function Properties({ properties }: { properties: Property[] }) {
             ) : (
               <span className="muted">{property.status === "running" ? "Working" : "Waiting"}</span>
             )}
-            <span>{property.title}</span>
+            <span>
+              <Prose text={property.title} />
+            </span>
             <code>{property.target.symbol}</code>
           </summary>
           <article>
@@ -187,8 +197,12 @@ function Questions({ run, active, onChange }: { run: Run; active: boolean; onCha
       <ul className="questions">
         {run.questions.map(({ question, assumption, answer }, number) => (
           <li key={question}>
-            <p>{question}</p>
-            <p className="muted">Assumed: {assumption}</p>
+            <p>
+              <Prose text={question} />
+            </p>
+            <p className="muted">
+              Assumed: <Prose text={assumption} />
+            </p>
             {!active && (
               <Answer
                 question={question}

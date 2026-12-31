@@ -3,6 +3,7 @@ import { Lightbulb, Search, ShieldCheck, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Editor } from "../../../shared/Editor";
 import { EvidenceView } from "../../../shared/EvidenceView";
+import { Prose } from "../../../shared/Prose";
 import type { Scene } from "../../../shared/Trace";
 import type { Evidence, Run } from "../../../shared/types";
 import { BreakIt } from "./BreakIt";
@@ -221,13 +222,13 @@ function Challenge({ example }: { example: Example }) {
               </select>
             )}
             <span role="status" className="muted">
-              {status}
+              <Prose text={status} />
             </span>
           </div>
           {byModel && !run && !status && (
             <p className="muted">
-              The model is downloaded once and runs on your machine. Small models are often wrong.
-              The engine has the last word.
+              The model is downloaded once and runs on your machine, which can take several minutes.
+              Small models are often wrong. The engine has the last word.
             </p>
           )}
           {status && draft && <pre className="draft">{draft}</pre>}

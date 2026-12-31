@@ -1,3 +1,4 @@
+import { Prose } from "./Prose";
 import { type Scene, Trace } from "./Trace";
 import type { Counterexample, Evidence } from "./types";
 import { Values } from "./Values";
@@ -75,13 +76,5 @@ function Record({ evidence }: { evidence: Evidence }) {
       {evidence.command && <pre>{evidence.command}</pre>}
       {evidence.log && <pre>{evidence.log.trim()}</pre>}
     </details>
-  );
-}
-
-/** Text in which backticks mark code. */
-function Prose({ text }: { text: string }) {
-  return text.split("`").map((part, index) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: the parts never change their order
-    index % 2 ? <code key={index}>{part}</code> : part,
   );
 }

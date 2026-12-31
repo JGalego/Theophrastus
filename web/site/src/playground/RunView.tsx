@@ -1,4 +1,5 @@
 import { PropertyView } from "../../../shared/PropertyView";
+import { Prose } from "../../../shared/Prose";
 import type { Run } from "../../../shared/types";
 
 export function RunView({ run }: { run: Run }) {
@@ -7,7 +8,9 @@ export function RunView({ run }: { run: Run }) {
       {run.error && <p>{run.error}</p>}
       {run.properties.map((property) => (
         <article key={property.id}>
-          <h2>{property.title}</h2>
+          <h2>
+            <Prose text={property.title} />
+          </h2>
           <PropertyView property={property} />
         </article>
       ))}
@@ -17,7 +20,10 @@ export function RunView({ run }: { run: Run }) {
           <ul>
             {run.questions.map(({ question, assumption }) => (
               <li key={question}>
-                {question} <span className="muted">{assumption}</span>
+                <Prose text={question} />{" "}
+                <span className="muted">
+                  <Prose text={assumption} />
+                </span>
               </li>
             ))}
           </ul>

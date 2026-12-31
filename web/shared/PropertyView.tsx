@@ -1,5 +1,6 @@
 import { Editor, type Language } from "./Editor";
 import { EvidenceView } from "./EvidenceView";
+import { Prose } from "./Prose";
 import type { Property } from "./types";
 import { VerdictLabel } from "./VerdictLabel";
 
@@ -23,7 +24,9 @@ export function PropertyView({ property }: { property: Property }) {
   const decisive = attempts.findLast(({ evidence }) => evidence.verdict === property.verdict);
   return (
     <>
-      <p>{property.statement}</p>
+      <p>
+        <Prose text={property.statement} />
+      </p>
       <p className="muted">
         {ORIGINS[property.origin]} for <code>{target.symbol}</code> in <code>{target.path}</code>.{" "}
         {basis.source ? (
@@ -67,8 +70,13 @@ export function PropertyView({ property }: { property: Property }) {
           <ol>
             {attempts.map(({ number, evidence, diagnosis }) => (
               <li key={number}>
-                <VerdictLabel verdict={evidence.verdict} /> {evidence.reason}
-                {diagnosis && <span className="muted"> {diagnosis}</span>}
+                <VerdictLabel verdict={evidence.verdict} /> <Prose text={evidence.reason} />
+                {diagnosis && (
+                  <span className="muted">
+                    {" "}
+                    <Prose text={diagnosis} />
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -77,11 +85,13 @@ export function PropertyView({ property }: { property: Property }) {
       {property.fix && (
         <details open>
           <summary>Proposed correction</summary>
-          <p>{property.fix.explanation}</p>
+          <p>
+            <Prose text={property.fix.explanation} />
+          </p>
           <Patch text={property.fix.patch} />
           <p>
             With this change: <VerdictLabel verdict={property.fix.evidence.verdict} />{" "}
-            {property.fix.evidence.reason}
+            <Prose text={property.fix.evidence.reason} />
           </p>
         </details>
       )}
