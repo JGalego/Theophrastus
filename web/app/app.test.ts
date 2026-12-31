@@ -57,6 +57,21 @@ test("manages projects", async ({ page }) => {
   await expect(page.getByText("No project matches.")).toBeVisible();
 });
 
+test("explains that Docker is missing", async ({ page }) => {
+  await page.route("**/api/health", async (route) => {
+    const response = await route.fetch();
+    const health = await response.json();
+    for (const engine of health.engines) engine.ready = false;
+    await route.fulfill({ json: { ...health, engine_problem: "Docker is not installed." } });
+  });
+  await page.goto("/setup");
+  await expect(page.getByText("Docker is not installed.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get Docker" })).toBeVisible();
+  await expect(page.getByText("theophrastus engines build")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByText("Docker is not installed.")).toBeVisible();
+});
+
 test("shows what is ready", async ({ page }) => {
   await page.goto("/setup");
   await expect(page.getByText("scripted is ready.")).toBeVisible();

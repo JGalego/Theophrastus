@@ -103,7 +103,11 @@ class Sandbox:
     async def image_id(self, image: str) -> str:
         """Returns the content digest of a local image, or an empty string if it is missing."""
         status, output = await _docker("image", "inspect", "--format={{.Id}}", image)
-        return output.strip() if status == 0 else ""
+        if status == 0:
+            return output.strip()
+        if (await _docker("version"))[0]:
+            raise SandboxError("Docker is not running.")
+        return ""
 
     async def build(self, image: str, context: Path) -> None:
         status, output = await _docker("build", _PLATFORM, "--tag", image, str(context))
@@ -118,7 +122,7 @@ async def _start(*arguments: str) -> asyncio.subprocess.Process:
             "docker", *arguments, stdin=pipe, stdout=pipe, stderr=pipe
         )
     except FileNotFoundError as error:
-        raise SandboxError("The docker command is not installed.") from error
+        raise SandboxError("Docker is not installed.") from error
 
 
 async def _docker(*arguments: str) -> tuple[int, str]:

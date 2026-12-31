@@ -102,7 +102,8 @@ function Readiness({ health }: { health: Health }) {
   if (ready && !health.model_problem) return null;
   return (
     <p>
-      {health.model_problem || "No engine is ready yet."} <Link href="/setup">Open the setup</Link>
+      {health.model_problem || health.engine_problem || "No engine is ready yet."}{" "}
+      <Link href="/setup">Open the setup</Link>
     </p>
   );
 }

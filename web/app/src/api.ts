@@ -23,6 +23,8 @@ export interface Health {
   model: string;
   /** Why the model cannot be used, or empty. */
   model_problem: string;
+  /** Why no engine can run, or empty. */
+  engine_problem: string;
   engines: { name: string; title: string; strengths: string; homepage: string; ready: boolean }[];
 }
 

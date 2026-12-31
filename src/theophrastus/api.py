@@ -29,7 +29,7 @@ from theophrastus.domain import (
 from theophrastus.engines import create_engines
 from theophrastus.mcp_server import create_mcp_server
 from theophrastus.models import create_model
-from theophrastus.sandbox import Sandbox
+from theophrastus.sandbox import Sandbox, SandboxError
 from theophrastus.service import NotFoundError, Service, Submission
 from theophrastus.settings import Settings
 from theophrastus.sources import MAX_FILES, SourceError, collect, fetch_github
@@ -67,6 +67,7 @@ class Health(BaseModel):
     version: str
     model: str
     model_problem: str
+    engine_problem: str
     engines: list[EngineStatus]
 
 
@@ -100,6 +101,11 @@ router = APIRouter(prefix="/api")
 @router.get("/health")
 async def health(service: Current) -> Health:
     """Reports whether the model and the engines are ready to use."""
+    ready, engine_problem = set(), ""
+    try:
+        ready = {name for name, engine in service.engines.items() if await engine.image_id()}
+    except SandboxError as error:
+        engine_problem = str(error)
     engines = [
         EngineStatus(
             name=engine.name,
@@ -109,7 +115,7 @@ async def health(service: Current) -> Health:
             homepage=engine.homepage,
             licence=engine.licence,
             image=engine.image,
-            ready=bool(await engine.image_id()),
+            ready=engine.name in ready,
         )
         for engine in service.engines.values()
     ]
@@ -117,6 +123,7 @@ async def health(service: Current) -> Health:
         version=__version__,
         model=service.model.name,
         model_problem=await service.model.problem(),
+        engine_problem=engine_problem,
         engines=engines,
     )
 

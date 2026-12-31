@@ -18,6 +18,12 @@ export function Setup() {
       </section>
       <section>
         <h2>Engines</h2>
+        {health.engine_problem && (
+          <p>
+            🔴 {health.engine_problem} The engines run in its containers.{" "}
+            <a href="https://docs.docker.com/get-docker/">Get Docker</a>
+          </p>
+        )}
         <table className="engines">
           <tbody>
             {health.engines.map(({ name, title, strengths, homepage, ready }) => (
@@ -30,7 +36,7 @@ export function Setup() {
             ))}
           </tbody>
         </table>
-        {missing.length > 0 && (
+        {missing.length > 0 && !health.engine_problem && (
           <>
             <p>Build the missing ones in a terminal:</p>
             <Command

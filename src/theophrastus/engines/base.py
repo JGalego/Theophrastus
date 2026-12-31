@@ -77,11 +77,12 @@ class Engine(ABC):
     async def verify(self, task: Task) -> Evidence:
         """Checks a task. Every failure becomes evidence, so nothing is ever reported as passed
         by accident."""
-        image_id = await self.image_id()
-        if not image_id:
-            reason = f"The image is missing. Run `theophrastus engines build {self.name}`."
-            return Evidence(verdict=Verdict.ERROR, reason=reason)
+        image_id = ""
         try:
+            image_id = await self.image_id()
+            if not image_id:
+                reason = f"The image is missing. Run `theophrastus engines build {self.name}`."
+                return Evidence(verdict=Verdict.ERROR, reason=reason)
             evidence = await self._verify(task)
         except SpecificationError as error:
             evidence = Evidence(verdict=Verdict.ERROR, reason=f"Specification rejected. {error}")
@@ -93,7 +94,8 @@ class Engine(ABC):
         if evidence.verdict in (Verdict.PROVEN, Verdict.BOUNDED_PASS) and not evidence.checks:
             reason = f"{self.title} reported success without checking anything."
             evidence = evidence.model_copy(update={"verdict": Verdict.ERROR, "reason": reason})
-        return evidence.model_copy(update={"image": f"{self.image}@{image_id}"})
+        image = f"{self.image}@{image_id}" if image_id else ""
+        return evidence.model_copy(update={"image": image})
 
     @abstractmethod
     async def _verify(self, task: Task) -> Evidence: ...

@@ -136,6 +136,16 @@ async def test_renames_and_deletes_a_project(tmp_path: Path) -> None:
         assert (await client.get(f"/api/runs/{run['id']}")).status_code == 404
 
 
+async def test_explains_that_docker_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+    async with serve(tmp_path, ScriptedModel([])) as client:
+        health = (await client.get("/api/health")).json()
+    assert health["engine_problem"] == "Docker is not installed."
+    assert not any(engine["ready"] for engine in health["engines"])
+
+
 async def test_names_a_project_after_its_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
