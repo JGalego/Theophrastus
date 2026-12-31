@@ -18,6 +18,11 @@ SPECIFICATION = "specification"
 _HARNESS = "theophrastus_harness"
 _REPRODUCER = "reproducer"
 _PRECONDITION_UNMET = 3
+_VIOLATION = re.compile(
+    r"^violated: |runtime error: |ERROR: \w+Sanitizer: |Assertion .+ failed", re.M
+)
+# The address sanitizer does not start on an emulated processor.
+_SANITIZERS = ("address,undefined", "undefined")
 _DIRECTIVE = re.compile(r"^\s*//\s*([a-z-]+)\s*:\s*([\w ,-]+?)\s*$", re.MULTILINE)
 _INPUT = re.compile(r"\bINPUT(?:_ARRAY)?\([^(),]+,\s*(\w+)")
 _VOCABULARY = """#define INPUT(type, name) type name
@@ -106,19 +111,25 @@ async def replay(
     inputs = dict.fromkeys(_INPUT.findall(task.specification), "{0}") | dict(values)
     defines = "".join(f"#define INPUT_{name} {value}\n" for name, value in inputs.items())
     sources = " ".join([path, *_linked(task), *_includes(task.sources)])
-    build = f"{'g++' if cpp else 'gcc'} -g -fsanitize=address,undefined {sources} -o {_REPRODUCER}"
-    program = (
-        f"// Reproduces: {evidence.counterexample.violated}\n"
-        f"// Build next to the sources: {build}\n"
-        f'#include "{unit.path}"\n{_REPLAY_VOCABULARY}{defines}'
-        f'#line 1 "{SPECIFICATION}"\n{task.specification}\n'
-        f"int main(void) {{\n    {ENTRY}();\n    return 0;\n}}\n"
-    )
-    script = f"{build} -fno-sanitize-recover=all -w || exit 0\n./{_REPRODUCER}"
-    execution = await sandbox.run(image, {**task.sources, path: program}, script, task.timeout)
-    if execution.status in (0, _PRECONDITION_UNMET) or execution.timed_out:
+    for sanitizers in _SANITIZERS:
+        compiler = "g++" if cpp else "gcc"
+        build = f"{compiler} -g -fsanitize={sanitizers} {sources} -o {_REPRODUCER}"
+        program = (
+            f"// Reproduces: {evidence.counterexample.violated}\n"
+            f"// Build next to the sources: {build}\n"
+            f'#include "{unit.path}"\n{_REPLAY_VOCABULARY}{defines}'
+            f'#line 1 "{SPECIFICATION}"\n{task.specification}\n'
+            f"int main(void) {{\n    {ENTRY}();\n    return 0;\n}}\n"
+        )
+        script = f"{build} -fno-sanitize-recover=all -w || exit 0\n./{_REPRODUCER}"
+        execution = await sandbox.run(image, {**task.sources, path: program}, script, task.timeout)
+        if execution.status in (0, _PRECONDITION_UNMET) or execution.timed_out:
+            return evidence
+        log = f"{execution.stdout}{execution.stderr}"
+        if _VIOLATION.search(log):
+            break
+    else:
         return evidence
-    log = f"{execution.stdout}{execution.stderr}"
     return evidence.model_copy(
         update={
             "artifacts": {**evidence.artifacts, path: program, f"{_REPRODUCER}.log": log},
