@@ -1,10 +1,13 @@
 """The forms in which a model answers."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field, WithJsonSchema, create_model
 
 from theophrastus.domain import Concern, Priority
+
+type Text = Annotated[str, WithJsonSchema({"type": "string", "maxLength": 500})]
+"""A few sentences. The limit stops a small model that repeats itself, but never rejects a text."""
 
 
 class Selection(BaseModel):
@@ -14,29 +17,29 @@ class Selection(BaseModel):
 
 
 class PlannedProperty(BaseModel):
-    title: str = Field(description="At most eight words")
-    statement: str = Field(description="One precise sentence that is either true or false")
+    title: Text = Field(description="At most eight words")
+    statement: Text = Field(description="One precise sentence that is either true or false")
     unit: str = Field(description="Identifier of the function or module it is about")
     concern: Concern
     engine: str = Field(description="Name of the most suitable engine")
     priority: Priority
-    priority_reason: str = Field(description="One sentence on what a violation would cost")
+    priority_reason: Text = Field(description="One sentence on what a violation would cost")
     requested: bool = Field(description="True only if the objective asks for this property")
-    quote: str = Field(description="Exact words that state the intent, or empty if inferred")
+    quote: Text = Field(description="Exact words that state the intent, or empty if inferred")
 
 
 class PlannedQuestion(BaseModel):
-    question: str
-    assumption: str = Field(description="What will be assumed until the question is answered")
+    question: Text
+    assumption: Text = Field(description="What will be assumed until the question is answered")
 
 
 class PlannedExclusion(BaseModel):
-    subject: str
-    reason: str
+    subject: Text
+    reason: Text
 
 
 class Plan(BaseModel):
-    understanding: str = Field(description="Two or three sentences on what the code does")
+    understanding: Text = Field(description="Two or three sentences on what the code does")
     properties: list[PlannedProperty]
     questions: list[PlannedQuestion]
     exclusions: list[PlannedExclusion]
@@ -49,19 +52,19 @@ class Plan(BaseModel):
 
 
 class Review(BaseModel):
-    problem: str = Field(description="What the specification fails to check, or empty")
+    problem: Text = Field(description="What the specification fails to check, or empty")
     faithful: bool = Field(description="True if the checks express the statement")
 
 
 class Diagnosis(BaseModel):
-    explanation: str = Field(description="Two or three sentences that refer to the values")
+    explanation: Text = Field(description="Two or three sentences that refer to the values")
     cause: Literal["defect_in_code", "impossible_input", "wrong_specification"]
-    advice: str = Field(description="What to change in the specification, or empty for a defect")
+    advice: Text = Field(description="What to change in the specification, or empty for a defect")
 
 
 class NarrowerProperty(BaseModel):
-    title: str = Field(description="At most eight words")
-    statement: str = Field(description="One precise sentence that is easier to verify")
+    title: Text = Field(description="At most eight words")
+    statement: Text = Field(description="One precise sentence that is easier to verify")
 
 
 class Narrowing(BaseModel):
@@ -69,7 +72,7 @@ class Narrowing(BaseModel):
 
 
 class Explanation(BaseModel):
-    explanation: str = Field(description="One or two sentences on what the change does")
+    explanation: Text = Field(description="One or two sentences on what the change does")
 
 
 class FileName(BaseModel):
