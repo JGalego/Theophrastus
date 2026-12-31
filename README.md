@@ -4,7 +4,7 @@
 
 # Theophrastus
 
-**Don't just test code. Prove what can be proven.**
+**Tests pass. Proofs hold.**
 
 Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a language model you host yourself.
 

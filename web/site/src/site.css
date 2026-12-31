@@ -138,6 +138,14 @@ h2 {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+#intro .stack {
+  container-type: inline-size;
+}
+
+#intro h1 {
+  font-size: min(3.5rem, 8.75cqi);
+}
+
 .slides :is(h1, h2) span {
   display: block;
 }

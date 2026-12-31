@@ -32,14 +32,26 @@ test("offers the command for the system of the visitor", async ({ browser }) => 
   await page.close();
 });
 
+test("keeps the tagline on one line", async ({ page }) => {
+  await page.goto("./");
+  const tagline = page.getByRole("heading", { name: "Tests pass. Proofs hold." });
+  for (const width of [320, 390, 768, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const lines = await tagline.evaluate(
+      (element) => element.clientHeight / Number.parseFloat(getComputedStyle(element).lineHeight),
+    );
+    expect(Math.round(lines), `${width} pixels`).toBe(1);
+  }
+});
+
 test("turns the sections of the front page like slides", async ({ page }) => {
   await page.goto("./");
   const heading = (name: string) => page.getByRole("heading", { name });
   const next = page.getByRole("button", { name: "Next section" });
-  await expect(heading("Don’t just test")).toBeInViewport();
+  await expect(heading("Tests pass")).toBeInViewport();
   await page.keyboard.press("ArrowRight");
   await expect(heading("The model proposes")).toBeInViewport();
-  await expect(heading("Don’t just test")).not.toBeInViewport();
+  await expect(heading("Tests pass")).not.toBeInViewport();
   await next.click();
   await expect(heading("Put your code")).toBeInViewport();
   await expect(next).toBeDisabled();
@@ -47,7 +59,7 @@ test("turns the sections of the front page like slides", async ({ page }) => {
   await expect(heading("The model proposes")).toBeInViewport();
   await page.mouse.move(400, 300);
   await page.mouse.wheel(0, -100);
-  await expect(heading("Don’t just test")).toBeInViewport();
+  await expect(heading("Tests pass")).toBeInViewport();
 });
 
 test("illustrates the documentation and copies its code", async ({ page, context }) => {
