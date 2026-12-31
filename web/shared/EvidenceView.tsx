@@ -1,5 +1,5 @@
 import { Prose } from "./Prose";
-import { type Scene, Trace } from "./Trace";
+import { Picture, type Scene, Trace } from "./Trace";
 import type { Counterexample, Evidence } from "./types";
 import { Values } from "./Values";
 import { VerdictLabel } from "./VerdictLabel";
@@ -52,7 +52,19 @@ function Violation({ counterexample, scene }: { counterexample: Counterexample; 
   const clocked = steps.every(({ label }) => label.startsWith("Cycle "));
   return (
     <>
-      {clocked ? <Trace steps={steps} scene={scene} /> : <Values steps={steps} />}
+      {clocked ? (
+        <Trace steps={steps} scene={scene} />
+      ) : (
+        <>
+          {scene && (
+            <Picture
+              scene={scene}
+              values={Object.assign({}, ...steps.map((step) => step.values))}
+            />
+          )}
+          <Values steps={steps} />
+        </>
+      )}
       {replayed && <p>Running it with these values had the same result.</p>}
     </>
   );

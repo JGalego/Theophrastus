@@ -9,5 +9,6 @@ src/theophrastus/static/
 .venv/
 web/site/.astro/
 web/site/.cache/
+web/site/public/cbmc/
 web/site/public/python/
 web/site/public/simple/

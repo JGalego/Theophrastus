@@ -1,0 +1,32 @@
+--- a/src/ansi-c/c_preprocess.cpp
++++ b/src/ansi-c/c_preprocess.cpp
+@@ -156,24 +156,12 @@
+   std::ostream &outstream,
+   message_handlert &message_handler)
+ {
+-  temporary_filet tmp_file("tmp.stdin", ".c");
++  // Only the library comes from memory. Its directives were expanded in advance.
++  outstream << "typedef __CPROVER_size_t size_t;\n"
++            << "int *__errno_location(void);\n"
++            << instream.rdbuf();
+ 
+-  std::ofstream tmp(tmp_file());
+-
+-  if(!tmp)
+-  {
+-    messaget message(message_handler);
+-    message.error() << "failed to open temporary file" << messaget::eom;
+-    return true; // error
+-  }
+-
+-  tmp << instream.rdbuf(); // copy
+-
+-  tmp.close(); // flush
+-
+-  bool result=c_preprocess(tmp_file(), outstream, message_handler);
+-
+-  return result;
++  return false;
+ }
+ 
+ /// ANSI-C preprocessing

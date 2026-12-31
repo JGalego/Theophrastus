@@ -2,11 +2,12 @@
 # requires-python = "==3.14.*"
 # dependencies = ["pyodide-build==0.39.4"]
 # ///
-"""Packs Theophrastus for Pyodide, the Python that runs in the browser.
+"""Packs what the site serves as it is.
 
-Every version and hash comes from `uv.lock`. Parsers are published without a wheel for WebAssembly,
-so they are compiled here. The result is `public/python/`, which the site serves as it is, next to
-a package index in `public/simple/` for the installers.
+`public/python/` holds Theophrastus for Pyodide, the Python that runs in the browser. Every version
+and hash comes from `uv.lock`. Parsers are published without a wheel for WebAssembly, so they are
+compiled here, and so is CBMC, which goes to `public/cbmc/`. The installers get Theophrastus from
+the package index in `public/simple/`.
 """
 
 import hashlib
@@ -27,7 +28,23 @@ PYODIDE = SITE.parent / "node_modules/pyodide"
 CACHE = SITE / ".cache"
 OUTPUT = SITE / "public/python"
 INDEX = SITE / "public/simple/theophrastus"
-IMPORTED = ["httpx", "pydantic-settings", "tree-sitter", "tree-sitter-systemverilog"]
+CBMC = SITE / "cbmc"
+IMPORTED = [
+    "httpx",
+    "pcpp",
+    "pydantic-settings",
+    "tree-sitter",
+    "tree-sitter-c",
+    "tree-sitter-cpp",
+    "tree-sitter-systemverilog",
+]
+# The source package of this parser lacks its headers.
+COMPLETE = {
+    ("tree-sitter-cpp", "0.23.4"): {
+        "url": "https://github.com/tree-sitter/tree-sitter-cpp/archive/refs/tags/v0.23.4.tar.gz",
+        "hash": "sha256:7a2c55afe3028f4105f25762ea58cc16537d1f5a1dcd9cca90410b3cd5d46051",
+    }
+}
 RUNTIME = ["pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]
 PLATFORMS = ("-none-any.whl", "-cp314-cp314-pyemscripten_2026_0_wasm32.whl")
 
@@ -44,6 +61,7 @@ def main() -> None:
     publish(own)
     for name in RUNTIME:
         shutil.copy(PYODIDE / name, OUTPUT)
+    shutil.copytree(cbmc(), SITE / "public/cbmc", dirs_exist_ok=True)
 
 
 def closure(packages: dict[str, dict], names: list[str]) -> set[str]:
@@ -60,7 +78,9 @@ def wheel_of(package: dict) -> Path:
     for wheel in package.get("wheels", []):
         if wheel["url"].endswith(PLATFORMS):
             return download(wheel)
-    return compiled(download(package["sdist"]))
+    name, version = package["name"], package["version"]
+    source = COMPLETE.get((name, version), package["sdist"])
+    return compiled(f"{name}-{version}", download(source))
 
 
 def download(file: dict) -> Path:
@@ -73,8 +93,7 @@ def download(file: dict) -> Path:
     return path
 
 
-def compiled(sdist: Path) -> Path:
-    name = sdist.name.removesuffix(".tar.gz")
+def compiled(name: str, sdist: Path) -> Path:
     output = CACHE / f"{name}-wasm"
     if not output.exists():
         version = json.loads((PYODIDE / "package.json").read_text())["version"]
@@ -82,8 +101,19 @@ def compiled(sdist: Path) -> Path:
         run("pyodide", "xbuildenv", "install-emscripten")
         with tempfile.TemporaryDirectory() as folder, tarfile.open(sdist) as archive:
             archive.extractall(folder, filter="data")
-            run("pyodide", "build", Path(folder, name), "--outdir", output)
+            [source] = Path(folder).iterdir()
+            run("pyodide", "build", source, "--outdir", output)
     return next(output.glob("*.whl"))
+
+
+def cbmc() -> Path:
+    digest = hashlib.sha256()
+    for file in sorted(CBMC.iterdir()):
+        digest.update(file.read_bytes())
+    output = CACHE / f"cbmc-{digest.hexdigest()[:12]}"
+    if not output.exists():
+        run("docker", "build", "--output", output, CBMC)
+    return output
 
 
 def own_wheel() -> Path:

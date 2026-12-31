@@ -1,66 +1,88 @@
-/** Runs the Python code of Theophrastus. Yosys gets a worker of its own so that it can be stopped. */
+/** Runs the Python code of Theophrastus, which decides which program to run. */
 
-import { expose, wrap } from "comlink";
+import { expose, type Remote, wrap } from "comlink";
 import { loadPyodide } from "pyodide";
 import type { Evidence, Run } from "../../../shared/types";
 import { url } from "../links";
-import type { Yosys } from "./yosys.worker";
+import type { Program } from "./program";
 
 export type Chat = (request: string) => Promise<string>;
 
 const PYTHON = new URL(url("python/"), self.location.origin).href;
-const DESIGN = "design.v";
+const START = {
+  cbmc: () => new Worker(new URL("./cbmc.worker.ts", import.meta.url), { type: "module" }),
+  yosys: () => new Worker(new URL("./yosys.worker.ts", import.meta.url), { type: "module" }),
+};
 
-let yosys = open();
+type Name = keyof typeof START;
 
-function open() {
-  const worker = new Worker(new URL("./yosys.worker.ts", import.meta.url), { type: "module" });
-  // Comlink closes the connection when this proxy is collected, so it has to live with the worker.
-  return { worker, remote: wrap<Yosys>(worker) };
+interface Running {
+  worker: Worker;
+  program: Remote<Program>;
+  /** Asked for once, because this loads the program. */
+  version: Promise<string>;
 }
 
-async function runYosys(script: string, files: string, seconds: number): Promise<string> {
+// Comlink closes a connection when its proxy is collected, so it has to live with the worker.
+const running = new Map<Name, Running>();
+
+function open(name: Name): Running {
+  const found = running.get(name);
+  if (found) return found;
+  const worker = START[name]();
+  const program = wrap<Program>(worker);
+  const opened = { worker, program, version: program.version() };
+  running.set(name, opened);
+  return opened;
+}
+
+async function run(name: Name, script: string, files: string, seconds: number): Promise<string> {
+  const { worker, program } = open(name);
   const timeout = new Promise<null>((resolve) => setTimeout(resolve, seconds * 1000, null));
-  const results = await Promise.race([yosys.remote.run(script, JSON.parse(files)), timeout]);
+  const results = await Promise.race([program.run(script, JSON.parse(files)), timeout]);
   if (!results) {
-    yosys.worker.terminate();
-    yosys = open();
+    worker.terminate();
+    running.delete(name);
   }
   return JSON.stringify(results ?? {});
 }
 
+const versionOf = (name: Name) => open(name).version;
+
 async function load() {
-  const [python, packages, version] = await Promise.all([
+  const [python, packages] = await Promise.all([
     loadPyodide({ indexURL: PYTHON }),
     fetch(`${PYTHON}packages.zip`).then((reply) => reply.arrayBuffer()),
-    yosys.remote.version,
   ]);
   const [folder] = python.runPython("import site; site.getsitepackages()").toJs();
   python.unpackArchive(packages, "zip", { extractDir: folder });
-  return python.pyimport("theophrastus.browser").Page(runYosys, version);
+  return python.pyimport("theophrastus.browser").Page(run, versionOf);
 }
 
 const page = load();
 
 const engine = {
-  async ready(): Promise<void> {
-    await page;
+  /** Resolves when everything is there to check a file. */
+  async ready(file: string): Promise<void> {
+    await Promise.all([page, versionOf(file.endsWith(".v") ? "yosys" : "cbmc")]);
   },
-  async check(design: string, module: string, specification: string): Promise<Evidence> {
-    return JSON.parse(await (await page).check(DESIGN, design, module, specification));
+  async check(
+    file: string,
+    source: string,
+    module: string | undefined,
+    specification: string,
+  ): Promise<Evidence> {
+    return JSON.parse(await (await page).check(file, source, module ?? "", specification));
   },
   async investigate(
-    design: string,
+    file: string,
+    source: string,
     objective: string,
     chat: Chat,
     report: (message: string, run: Run) => void,
   ): Promise<void> {
-    await (await page).investigate(
-      DESIGN,
-      design,
-      objective,
-      chat,
-      (message: string, run: string) => report(message, JSON.parse(run)),
+    await (await page).investigate(file, source, objective, chat, (message: string, run: string) =>
+      report(message, JSON.parse(run)),
     );
   },
 };

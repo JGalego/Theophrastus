@@ -1,3 +1,7 @@
+import json
+import runpy
+from pathlib import Path
+
 import pytest
 
 from tests.conftest import Verify, example
@@ -66,3 +70,14 @@ async def test_verifies_a_cargo_package_offline(verify: Verify) -> None:
     target = ("src/bucket.rs", "TokenBucket::take")
     evidence = await verify("kani", target, TAKE, replace=package)
     assert evidence.verdict is Verdict.PROVEN
+
+
+async def test_the_playground_shows_a_current_recording() -> None:
+    script = runpy.run_path(str(Path(__file__).parents[2] / "web/site/record.py"))
+    recorded, current = json.loads(script["RECORDING"].read_text()), await script["record"]()
+    assert recorded["correction"] == list(current["correction"])
+    for name, verdict in [("violated", Verdict.COUNTEREXAMPLE), ("proven", Verdict.PROVEN)]:
+        assert recorded[name]["verdict"] == verdict
+        for part in ("verdict", "reason", "checks", "counterexample", "assumptions", "inputs"):
+            assert recorded[name][part] == current[name][part]
+        assert recorded[name]["tools"] == current[name]["tools"]

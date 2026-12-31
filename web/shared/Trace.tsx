@@ -3,10 +3,23 @@ import { useEffect, useState } from "react";
 import type { Step } from "./types";
 import { Waveform } from "./Waveform";
 
-/** Describes one cycle in pictures, as pairs of a name and what to show for it. */
+/** Describes values in pictures, as pairs of a name and what to show for it. */
 export type Scene = (values: Record<string, string>) => [name: string, picture: string][];
 
 const PACE = 800;
+
+export function Picture({ scene, values }: { scene: Scene; values: Record<string, string> }) {
+  return (
+    <dl className="picture">
+      {scene(values).map(([name, picture]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{picture}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** Plays a counterexample up to the violation, which is its last cycle. */
 export function Trace({ steps, scene }: { steps: Step[]; scene?: Scene }) {
@@ -35,16 +48,7 @@ export function Trace({ steps, scene }: { steps: Step[]; scene?: Scene }) {
 
   return (
     <div className="trace">
-      {scene && (
-        <dl>
-          {scene(steps[cycle]?.values ?? {}).map(([name, picture]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{picture}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {scene && <Picture scene={scene} values={steps[cycle]?.values ?? {}} />}
       {last > 0 && (
         <div className="player">
           <button

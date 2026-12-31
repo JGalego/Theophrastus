@@ -34,7 +34,9 @@ artifacts = ["src/theophrastus/static"]
 [tool.hatch.build.hooks.custom]
 
 [dependency-groups]
-dev = ["mypy", "pytest", "pytest-xdist", "ruff"]
+dev = ["mypy", "pytest", "pytest-xdist", "ruff", { include-group = "browser" }]
+# Stands in for a C compiler on the web page.
+browser = ["pcpp"]
 
 [tool.ruff]
 line-length = 100
@@ -56,6 +58,7 @@ select = [
 "src/theophrastus/mcp_server.py" = ["ASYNC240", "E501"]
 "tests/*" = ["PLR2004", "S101"]
 "web/site/assemble.py" = ["S310", "S603"]
+"web/site/cbmc/library.py" = ["S603", "S607"]
 
 [tool.mypy]
 strict = true

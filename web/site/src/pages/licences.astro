@@ -3,11 +3,15 @@ import Page from "../layouts/Page.astro";
 import { REPOSITORY, url } from "../links";
 
 const parts = [
+  ["CBMC", "BSD-4-Clause", "https://github.com/diffblue/cbmc"],
+  ["MiniSat", "MIT", "https://github.com/niklasso/minisat"],
   ["Yosys and ABC, packaged by YoWASP", "ISC and MIT-style", "https://github.com/YoWASP/yosys"],
   ["Pyodide", "MPL-2.0", "https://github.com/pyodide/pyodide"],
   ["Python", "PSF-2.0", "https://github.com/python/cpython"],
+  ["Emscripten", "MIT", "https://github.com/emscripten-core/emscripten"],
   ["llama.cpp, packaged by wllama", "MIT", "https://github.com/ngxson/wllama"],
   ["Tree-sitter", "MIT", "https://github.com/tree-sitter/tree-sitter"],
+  ["pcpp", "BSD-3-Clause", "https://github.com/ned14/pcpp"],
   ["Pydantic", "MIT", "https://github.com/pydantic/pydantic"],
   ["HTTPX", "BSD-3-Clause", "https://github.com/encode/httpx"],
   ["IBM Plex", "OFL-1.1", "https://github.com/IBM/plex"],
@@ -35,6 +39,70 @@ const parts = [
       }
     </table>
     <p><a href={url("licences.md")}>Notices of the JavaScript packages</a></p>
+    <h2>CBMC</h2>
+    <p>
+      (C) 2001-2016, Daniel Kroening, Edmund Clarke, Computer Science Department, University of
+      Oxford, Computer Science Department, Carnegie Mellon University
+    </p>
+    <p>
+      All rights reserved. Redistribution and use in source and binary forms, with or without
+      modification, are permitted provided that the following conditions are met:
+    </p>
+    <ol>
+      <li>
+        Redistributions of source code must retain the above copyright notice, this list of
+        conditions and the following disclaimer.
+      </li>
+      <li>
+        Redistributions in binary form must reproduce the above copyright notice, this list of
+        conditions and the following disclaimer in the documentation and/or other materials provided
+        with the distribution.
+      </li>
+      <li>
+        All advertising materials mentioning features or use of this software must display the
+        following acknowledgement: This product includes software developed by Daniel Kroening,
+        Edmund Clarke, Computer Science Department, University of Oxford, Computer Science
+        Department, Carnegie Mellon University
+      </li>
+      <li>
+        Neither the name of the University nor the names of its contributors may be used to endorse
+        or promote products derived from this software without specific prior written permission.
+      </li>
+    </ol>
+    <p>
+      This software is provided by the copyright holders and contributors "as is" and any express or
+      implied warranties, including, but not limited to, the implied warranties of merchantability
+      and fitness for a particular purpose are disclaimed. In no event shall the copyright holder or
+      contributors be liable for any direct, indirect, incidental, special, exemplary, or
+      consequential damages (including, but not limited to, procurement of substitute goods or
+      services; loss of use, data, or profits; or business interruption) however caused and on any
+      theory of liability, whether in contract, strict liability, or tort (including negligence or
+      otherwise) arising in any way out of the use of this software, even if advised of the
+      possibility of such damage.
+    </p>
+    <h2>MiniSat</h2>
+    <p>
+      Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson. Copyright (c) 2007-2010 Niklas
+      Sorensson.
+    </p>
+    <p>
+      Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+      and associated documentation files (the "Software"), to deal in the Software without
+      restriction, including without limitation the rights to use, copy, modify, merge, publish,
+      distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+      Software is furnished to do so, subject to the following conditions:
+    </p>
+    <p>
+      The above copyright notice and this permission notice shall be included in all copies or
+      substantial portions of the Software.
+    </p>
+    <p>
+      The Software is provided "as is", without warranty of any kind, express or implied, including
+      but not limited to the warranties of merchantability, fitness for a particular purpose and
+      noninfringement. In no event shall the authors or copyright holders be liable for any claim,
+      damages or other liability, whether in an action of contract, tort or otherwise, arising from,
+      out of or in connection with the Software or the use or other dealings in the Software.
+    </p>
     <h2>Yosys</h2>
     <p>Copyright (C) 2012 - 2026 Claire Xenia Wolf &lt;claire@yosyshq.com&gt;</p>
     <p>

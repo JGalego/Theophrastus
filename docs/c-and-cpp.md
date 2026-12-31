@@ -20,7 +20,7 @@ When an engine finds a violation, Theophrastus compiles the code with GCC and it
 theophrastus verify examples/c/moving_average.c "Is the average always between the smallest and the largest reading?"
 ```
 
-To write the specification yourself, run `theophrastus engines guide cbmc` or `theophrastus engines guide esbmc`. The [quick start](https://github.com/JGalego/Theophrastus#quick-start) has a complete one.
+Try the bug behind Heartbleed in the [playground](https://jgalego.github.io/Theophrastus/playground/#heartbleed), which runs CBMC in your browser. To write a specification for your own code, run `theophrastus engines guide cbmc` or `theophrastus engines guide esbmc`. The [quick start](https://github.com/JGalego/Theophrastus#quick-start) has a complete one.
 
 ## Worth asking for
 

@@ -18,4 +18,6 @@ The engines are separate programs. They are not part of this repository. Each on
 - Lean and Mathlib, Apache-2.0, https://github.com/leanprover
 - Rust, Apache-2.0 or MIT, https://github.com/rust-lang/rust
 
+The playground on the website serves CBMC and Yosys as WebAssembly. Its page of licences has their notices.
+
 CBMC and ESBMC ask for this acknowledgement: This product includes software developed by Daniel Kroening, Edmund Clarke, Computer Science Department, University of Oxford, Computer Systems Institute, ETH Zurich, Computer Science Department, Carnegie Mellon University.

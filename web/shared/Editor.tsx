@@ -6,7 +6,7 @@ import { Compartment } from "@codemirror/state";
 import { Decoration, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { EditorView, minimalSetup } from "codemirror";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const COLOURS = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--accent)" },
@@ -31,6 +31,7 @@ interface Props {
 
 export function Editor({ label, value, language, onChange, line }: Props) {
   const editable = onChange !== undefined;
+  const [loaded, setLoaded] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const mark = useRef(new Compartment());
@@ -39,7 +40,7 @@ export function Editor({ label, value, language, onChange, line }: Props) {
     if (text !== value) onChange?.(text);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!host.current) return;
     const editor = new EditorView({
       parent: host.current,
@@ -57,10 +58,11 @@ export function Editor({ label, value, language, onChange, line }: Props) {
       ],
     });
     view.current = editor;
+    setLoaded(true);
     return () => editor.destroy();
   }, [label, language, editable]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editor = view.current;
     if (editor && editor.state.doc.toString() !== value) {
       editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
@@ -76,5 +78,10 @@ export function Editor({ label, value, language, onChange, line }: Props) {
     view.current?.dispatch({ effects: mark.current.reconfigure(marked) });
   }, [line]);
 
-  return <div className="editor" ref={host} />;
+  return (
+    <div className="editor" ref={host}>
+      {/* A page that was rendered in advance shows the text before its scripts have arrived. */}
+      {!loaded && <pre>{value}</pre>}
+    </div>
+  );
 }

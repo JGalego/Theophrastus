@@ -1,0 +1,131 @@
+{
+  "correction": [
+    "u64::from(shares) * u64::from(price) / 100",
+    "(u64::from(shares) * u64::from(price)).div_ceil(100)"
+  ],
+  "violated": {
+    "verdict": "counterexample",
+    "reason": "Kani found inputs that violate: Nobody gets shares for free.",
+    "checks": [
+      {
+        "description": "Nobody gets shares for free",
+        "status": "failed",
+        "location": {
+          "path": "specification",
+          "line": 6
+        }
+      },
+      {
+        "description": "attempt to multiply with overflow",
+        "status": "passed",
+        "location": {
+          "path": "order_book.rs",
+          "line": 4
+        }
+      },
+      {
+        "description": "attempt to divide by zero",
+        "status": "passed",
+        "location": {
+          "path": "order_book.rs",
+          "line": 4
+        }
+      },
+      {
+        "description": "attempt to divide by zero",
+        "status": "passed",
+        "location": {
+          "path": "order_book.rs",
+          "line": 4
+        }
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "precondition",
+        "condition": "shares > 0 && price > 0",
+        "reason": "The order book rejects empty offers"
+      }
+    ],
+    "limitations": [],
+    "counterexample": {
+      "violated": "Nobody gets shares for free",
+      "location": {
+        "path": "specification",
+        "line": 6
+      },
+      "steps": [
+        {
+          "label": "Inputs",
+          "values": {
+            "shares": "1",
+            "price": "1"
+          }
+        }
+      ],
+      "replayed": true
+    },
+    "coverage": null,
+    "tools": {
+      "kani": "0.69.0",
+      "rustc": "1.102.0-beta.1 (0330530c0 2026-12-21)",
+      "cbmc": "6.11.0 (cbmc-6.11.0)"
+    },
+    "image": "theophrastus/kani:6fe1901c8930@sha256:980afc3124af1e1d033e80535ce9ae354a75fa73b62d6d6e9f31d5cfaece720a",
+    "command": "kani order_book.rs --harness theophrastus_entry --default-unwind 8 -Z export-json --export-json /tmp/out/report.json -Z concrete-playback --concrete-playback=print",
+    "inputs": {
+      "theophrastus_specification.rs": "fn harness() {\n    let shares: u32 = kani::any();\n    let price: u32 = kani::any();\n    require!(shares > 0 && price > 0, \"The order book rejects empty offers\");\n\n    check!(cost(shares, price) > 0, \"Nobody gets shares for free\");\n}\n\n#[kani::proof]\nfn theophrastus_entry() {\n    harness();\n    kani::cover!(true, \"the end of the harness\");\n}\n"
+    },
+    "artifacts": {
+      "reproducer.rs": "#[test]\nfn kani_concrete_playback_theophrastus_entry_36006871078565025() {\n    let concrete_vals: Vec<Vec<u8>> = vec![\n        // 1\n        vec![1, 0, 0, 0],\n        // 1\n        vec![1, 0, 0, 0],\n    ];\n    kani::concrete_playback_run(concrete_vals, theophrastus_entry);\n}\n",
+      "reproducer.log": "Building order_book.rs\nExecutable /work/kani_concrete_playback\n\nrunning 1 test\ntest theophrastus::kani_concrete_playback_theophrastus_entry_36006871078565025 ... FAILED\n\nfailures:\n\n---- theophrastus::kani_concrete_playback_theophrastus_entry_36006871078565025 stdout ----\n\nthread 'theophrastus::kani_concrete_playback_theophrastus_entry_36006871078565025' (33) panicked at theophrastus_specification.rs:6:5:\nNobody gets shares for free\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    theophrastus::kani_concrete_playback_theophrastus_entry_36006871078565025\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\nerror: /work/kani_concrete_playback exited with status exit status: 101\nwarning: use of an unstable feature\n --> <crate attribute>:1:12\n  |\n1 | #![feature(register_tool)]\n  |            ^^^^^^^^^^^^^\n  |\n  = note: requested on the command line with `--force-warn unstable-features`\n\nwarning: 1 warning emitted\n\n"
+    },
+    "log": "",
+    "seconds": 1.1609735089878086
+  },
+  "proven": {
+    "verdict": "proven",
+    "reason": "Kani found no violation in 9 checks.",
+    "checks": [
+      {
+        "description": "Nobody gets shares for free",
+        "status": "passed",
+        "location": {
+          "path": "specification",
+          "line": 6
+        }
+      },
+      {
+        "description": "attempt to multiply with overflow",
+        "status": "passed",
+        "location": {
+          "path": "order_book.rs",
+          "line": 4
+        }
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "precondition",
+        "condition": "shares > 0 && price > 0",
+        "reason": "The order book rejects empty offers"
+      }
+    ],
+    "limitations": [],
+    "counterexample": null,
+    "coverage": null,
+    "tools": {
+      "kani": "0.69.0",
+      "rustc": "1.102.0-beta.1 (0330530c0 2026-12-21)",
+      "cbmc": "6.11.0 (cbmc-6.11.0)"
+    },
+    "image": "theophrastus/kani:6fe1901c8930@sha256:980afc3124af1e1d033e80535ce9ae354a75fa73b62d6d6e9f31d5cfaece720a",
+    "command": "kani order_book.rs --harness theophrastus_entry --default-unwind 8 -Z export-json --export-json /tmp/out/report.json -Z concrete-playback --concrete-playback=print",
+    "inputs": {
+      "theophrastus_specification.rs": "fn harness() {\n    let shares: u32 = kani::any();\n    let price: u32 = kani::any();\n    require!(shares > 0 && price > 0, \"The order book rejects empty offers\");\n\n    check!(cost(shares, price) > 0, \"Nobody gets shares for free\");\n}\n\n#[kani::proof]\nfn theophrastus_entry() {\n    harness();\n    kani::cover!(true, \"the end of the harness\");\n}\n"
+    },
+    "artifacts": {},
+    "log": "",
+    "seconds": 0.7271450219850522
+  }
+}

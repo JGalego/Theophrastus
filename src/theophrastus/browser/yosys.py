@@ -1,32 +1,20 @@
-"""Runs Theophrastus inside a web page, where Yosys and the model are WebAssembly modules.
-
-Planning, the rules for specifications and the evidence are the same as on a server. Only the
-functions that reach the engine and the model differ. They exchange JSON with the page.
-"""
+"""Checks Verilog with Yosys alone, because the rest of SymbiYosys cannot run in a page."""
 
 import inspect
 import json
 import re
-import time
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self, override
 
-import httpx
-
-from theophrastus.agent import Investigation, Tools
-from theophrastus.analysis import CodeMap
+from theophrastus.browser.webassembly import WebAssembly
 from theophrastus.domain import (
     Assumption,
     Check,
-    Concern,
     Counterexample,
     Evidence,
-    Run,
-    RunStatus,
     Step,
-    Target,
     Verdict,
 )
 from theophrastus.engines.base import Task, passed, plural
@@ -40,13 +28,9 @@ from theophrastus.engines.sby.specification import (
     folders_of,
     insert,
 )
-from theophrastus.models import Json, ModelError, OpenAICompatible
-from theophrastus.sandbox import Execution, Sandbox, SandboxError
-from theophrastus.settings import Settings
-from theophrastus.sources import SourceTree
+from theophrastus.models import Json
 
 _DEFAULT_DEPTH = 20
-_TIMEOUT = 60
 _GENERATED = "theophrastus_"
 _PREPARE = """prep -top {top} -flatten
 async2sync
@@ -73,91 +57,6 @@ _VIOLATED = "model found for base case: FAIL"
 _EXHAUSTED = "Reached maximum number of time steps"
 _VERSION = re.compile(r"^\s*(?:Yosys|yosys -- .*?) (\d\S*)", re.MULTILINE)
 _ERROR = re.compile(r"^.*ERROR: .*$", re.MULTILINE)
-
-type RunYosys = Callable[[str, str, int], Awaitable[str]]
-"""Takes a script, files as JSON and a time limit in seconds. Returns the files Yosys wrote as JSON,
-with its output as `stdout`, or an empty object if it was stopped."""
-type Chat = Callable[[str], Awaitable[str]]
-"""Takes a request for a chat completion as JSON and returns the reply as JSON."""
-
-
-class Page:
-    """What the web page calls."""
-
-    def __init__(self, run_yosys: RunYosys, version: str) -> None:
-        self._settings = Settings(
-            model_context=8192, properties=1, attempts=3, engine_timeout=_TIMEOUT
-        )
-        self._engine = Yosys(_WebAssembly(self._settings, run_yosys, version))
-
-    async def check(self, path: str, source: str, module: str, specification: str) -> str:
-        """Runs the engine on a specification the visitor wrote. No model is involved."""
-        sources = {path: source}
-        task = Task(
-            sources=sources,
-            code=CodeMap(sources),
-            target=Target(path=path, symbol=module),
-            concern=Concern.CORRECTNESS,
-            specification=specification,
-            timeout=_TIMEOUT,
-        )
-        return (await self._engine.verify(task)).model_dump_json()
-
-    async def investigate(
-        self, path: str, source: str, objective: str, chat: Chat, report: Callable[[str, str], None]
-    ) -> None:
-        """Lets the model of the visitor investigate. `report` gets a message and the run."""
-        tree = SourceTree({path: source})
-        model = _PageModel(self._settings, chat)
-        run = Run(project_id="", snapshot=tree.digest, objective=objective, model=model.name)
-        run.status = RunStatus.RUNNING
-        tools = Tools(model=model, engines={"sby": self._engine}, settings=self._settings)
-
-        def tell(message: str, _: str | None = None) -> None:
-            report(message, run.model_dump_json())
-
-        try:
-            await Investigation(run, tree, None, tools, tell).conduct()
-        except ModelError as error:
-            run.status, run.error = RunStatus.FAILED, str(error)
-            tell("The investigation failed.")
-        else:
-            run.status = RunStatus.COMPLETED
-            tell("The investigation is complete.")
-
-
-class _PageModel(OpenAICompatible):
-    def __init__(self, settings: Settings, chat: Chat) -> None:
-        super().__init__(settings, httpx.AsyncClient())
-        self._complete = chat
-
-    @override
-    async def _post(self, path: str, body: Json, headers: dict[str, str]) -> Json:
-        reply: Json = json.loads(await self._complete(json.dumps(body)))
-        return reply
-
-
-class _WebAssembly(Sandbox):
-    """The browser confines WebAssembly, so it takes the place of a container."""
-
-    def __init__(self, settings: Settings, run_yosys: RunYosys, version: str) -> None:
-        super().__init__(settings)
-        self._run_yosys = run_yosys
-        self._version = version
-
-    @override
-    async def image_id(self, image: str) -> str:
-        return self._version
-
-    @override
-    async def run(
-        self, image: str, files: Mapping[str, str], script: str, seconds: int
-    ) -> Execution:
-        started = time.monotonic()
-        results = json.loads(await self._run_yosys(script, json.dumps(dict(files)), seconds))
-        if "stdout" not in results:
-            raise SandboxError("Yosys was stopped because it reached the time limit.")
-        return Execution(0, results, time.monotonic() - started, timed_out=False)
 
 
 @dataclass(frozen=True)
@@ -223,6 +122,10 @@ class _Netlist:
             ],
             clocked=bool(clocks),
         )
+
+
+class YosysModule(WebAssembly):
+    program = "yosys"
 
 
 class Yosys(Sby):

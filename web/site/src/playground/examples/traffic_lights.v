@@ -14,6 +14,7 @@ module traffic_lights (
             side_green <= 0;
         end else if (ambulance) begin
             main_green <= 1;
+            side_green <= 0;
         end else begin
             main_green <= !car;
             side_green <= car;

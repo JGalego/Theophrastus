@@ -5,11 +5,15 @@ import { Playground } from "../playground/Playground";
 
 <Page
   title="Playground · Theophrastus"
-  description="Check a hardware design in your browser. Your code never leaves the page."
+  description="Check C, C++ or Verilog in your browser. Your code never leaves the page."
 >
+  <script is:inline>
+    // The address chooses another example than the one below as soon as the scripts have arrived.
+    if (location.hash) document.documentElement.classList.add("linked");
+  </script>
   <section class="playground">
     <h1>Playground</h1>
-    <p>Check a hardware design in your browser. Your code never leaves the page.</p>
-    <Playground client:only="react" />
+    <p>Check C, C++ or Verilog in your browser. Your code never leaves the page.</p>
+    <Playground client:load />
   </section>
 </Page>

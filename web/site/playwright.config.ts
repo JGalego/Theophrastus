@@ -11,7 +11,7 @@ export default defineConfig({
   use: { baseURL: URL },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },
-    { name: "phone", use: devices["Pixel 7"], grep: /fits the screen|average/ },
+    { name: "phone", use: devices["Pixel 7"], grep: /fits the screen|heartbleed/ },
   ],
   webServer: {
     command: "npm run preview -- --port 4173",

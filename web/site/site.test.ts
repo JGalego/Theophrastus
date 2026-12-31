@@ -146,19 +146,37 @@ test("has no broken links", async ({ page }) => {
   expect(seen.size).toBeGreaterThan(30);
 });
 
-test("lets the visitor look for a counterexample", async ({ page }) => {
-  await page.goto("./");
-  await page.getByRole("link", { name: "Try it" }).click();
-  await expect(page.getByText("Fine so far.")).toBeVisible();
-  await page.getByLabel("First number").fill("255");
-  await expect(page.getByText("You broke it!")).toBeVisible();
+test("shows an example before any script has arrived", async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto("playground/");
+  await expect(page.getByText("size_t heartbeat(")).toBeVisible();
+  await expect(page.getByText("void harness(void)")).toBeVisible();
+  await page.close();
+});
+
+test("offers examples in several languages", async ({ page }) => {
+  await page.goto("playground/");
+  const menu = page.locator(".picker summary");
+  await menu.click();
+  for (const language of ["C", "C++", "Rust", "Verilog"]) {
+    const example = page.locator(".picker a", { has: page.getByText(language, { exact: true }) });
+    await expect(example.first().locator("svg")).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Leap year" })).toBeHidden();
+  await menu.click();
+  await page.getByRole("link", { name: "Leap year" }).click();
+  await expect(page.getByRole("link", { name: "Leap year" })).toBeHidden();
+  await expect(menu).toContainText("Leap year");
+  await expect(page.getByRole("textbox", { name: "Code" })).toContainText("is_leap_year_fast");
 });
 
 for (const [hash, violated, proven] of [
-  ["average", "The sum does not fit", "Now nobody can break it."],
-  ["vending-machine", "A free drink!", "No more free drinks."],
+  ["heartbleed", "Half a million websites", "Your secrets are safe."],
   ["binary-search", "Java had this bug", "Quicker than Java."],
-  ["traffic-lights", "That is a crash.", "Everyone gets home."],
+  ["bank-transfer", "Sending money to yourself pays.", "You have to earn it after all."],
+  ["order-book", "Small orders cost nothing.", "Everybody pays."],
+  ["vending-machine", "A free drink!", "No more free drinks."],
   ["fifo-counter", "That entry is lost.", "Every entry has a place."],
 ] as const) {
   test(`breaks and proves the ${hash}`, async ({ page }) => {
@@ -166,10 +184,26 @@ for (const [hash, violated, proven] of [
     await check(page);
     await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
     await expect(page.getByText(violated)).toBeVisible();
-    await expect(page.locator(".marked")).toContainText("assert");
+    await expect(page.locator(".marked")).toHaveCount(1);
     await page.getByRole("button", { name: "Show me" }).click();
     await expect(page.getByText("🟢 PROVEN")).toBeVisible();
     await expect(page.getByText(proven)).toBeVisible();
+  });
+}
+
+for (const [hash, verdict, proven, violated] of [
+  ["leap-year", "🟢 PROVEN", "It looks wrong, yet it holds", "Excel makes the same mistake"],
+  ["sorting", "🔵 BOUNDED PASS", "Every hand of up to four", "The first card never moves."],
+  ["traffic-lights", "🟢 PROVEN", "Everyone gets home.", "That is a crash."],
+] as const) {
+  test(`accepts and breaks the ${hash}`, async ({ page }) => {
+    await page.goto(`playground/#${hash}`);
+    await check(page);
+    await expect(page.getByText(verdict)).toBeVisible();
+    await expect(page.getByText(proven)).toBeVisible();
+    await page.getByRole("button", { name: "Break it" }).click();
+    await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
+    await expect(page.getByText(violated)).toBeVisible();
   });
 }
 
@@ -180,11 +214,55 @@ test("finds the way across the river", async ({ page }) => {
   await expect(page.getByText("🧑‍🌾 🐺 🐐 🥬")).toBeVisible();
 });
 
+test("says that the result for Rust is a recording", async ({ page }) => {
+  await page.goto("playground/#order-book");
+  await expect(page.getByText("Kani does not run in a browser")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByLabel("Code")).toHaveAttribute("contenteditable", "false");
+});
+
+test("knows the standard library of C", async ({ page }) => {
+  await page.goto("playground/#leap-year");
+  await page.getByRole("textbox", { name: "Specification" }).fill(`#include <stdlib.h>
+#include <string.h>
+void harness(void) {
+    INPUT(int, year);
+    int *years = calloc(1, sizeof(int));
+    REQUIRE(years != NULL, "there is enough memory");
+    memcpy(years, &year, sizeof(int));
+    int *more = realloc(years, 2 * sizeof(int));
+    REQUIRE(more != NULL, "there is enough memory");
+    CHECK(more[0] == year, "the first moved");
+    free(more);
+    const char *word = is_leap_year(year) ? "oak" : "elm";
+    CHECK(strlen(word) == 3, "both words have three letters");
+}`);
+  await check(page);
+  await expect(page.getByText("🟢 PROVEN")).toBeVisible();
+});
+
+test("explains what the compiler would reject", async ({ page }) => {
+  await page.goto("playground/#heartbleed");
+  await replace(page, "Specification", "#include <stdlib.h>", "");
+  await check(page);
+  await expect(page.getByText("🟣 ERROR")).toBeVisible();
+  await expect(page.getByText("function 'malloc' is not declared").first()).toBeVisible();
+});
+
+test("keeps what the visitor wrote when a model needs the page again", async ({ page }) => {
+  await page.goto("playground/#fifo-counter");
+  await replace(page, "Code", "// Occupancy counter", "// My counter");
+  await page.getByRole("radio", { name: "Plain English" }).check();
+  await page.waitForFunction(() => crossOriginIsolated);
+  await expect(page.getByLabel("Objective")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Code" })).toContainText("// My counter");
+});
+
 test("checks a correction by the visitor", async ({ page }) => {
   await page.goto("playground/#fifo-counter");
   await check(page);
   await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
-  await replace(page, "Design", "write && !(read", "write && !full && !(read");
+  await replace(page, "Code", "write && !(read", "write && !full && !(read");
   await expect(page.locator(".marked")).toHaveCount(0);
   await check(page);
   await expect(page.getByText("🟢 PROVEN")).toBeVisible();

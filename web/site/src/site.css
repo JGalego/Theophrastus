@@ -54,6 +54,53 @@ h2 {
   white-space: nowrap;
 }
 
+.picker {
+  position: relative;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.choice svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.picker summary {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.picker ul {
+  position: absolute;
+  z-index: 1;
+  min-width: 17rem;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+  font-size: 1rem;
+  background: var(--surface);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.12);
+}
+
+.choice:is(:hover, [aria-current]) {
+  background: var(--paper);
+}
+
+.choice span {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
 .slides h3 {
   margin-top: 1rem;
   font-size: 1.125rem;
@@ -278,30 +325,6 @@ button.portrait svg {
   gap: 1rem 1.5rem;
 }
 
-.break-it {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-  font: 1rem var(--mono);
-}
-
-.break-it input {
-  width: 4.5rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  appearance: textfield;
-}
-
-.broken {
-  color: var(--danger);
-}
-
 .stack,
 .diagram {
   width: 100%;
@@ -337,9 +360,8 @@ button.portrait svg {
   min-height: 40rem;
 }
 
-.playground form {
-  width: 100%;
-  margin-top: 1rem;
+.linked .playground astro-island[ssr] {
+  visibility: hidden;
 }
 
 .question {
@@ -347,7 +369,7 @@ button.portrait svg {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
-  margin-bottom: 1rem;
+  margin: 1rem 0;
   font-size: 1.125rem;
 }
 

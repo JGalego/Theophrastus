@@ -1,16 +1,17 @@
 import { proxy } from "comlink";
-import { Lightbulb, Search, ShieldCheck, Square } from "lucide-react";
+import { Hammer, Lightbulb, Search, ShieldCheck, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Editor } from "../../../shared/Editor";
 import { EvidenceView } from "../../../shared/EvidenceView";
 import { Prose } from "../../../shared/Prose";
 import type { Scene } from "../../../shared/Trace";
 import type { Evidence, Run } from "../../../shared/types";
-import { BreakIt } from "./BreakIt";
+import { url } from "../links";
 import { engine, stopEngine } from "./engine";
 import { EXAMPLES, type Example, slug } from "./examples";
-import { isolate } from "./isolation";
+import { isolate, resume } from "./isolation";
 import { type LocalModel, loadModel, MODELS } from "./model";
+import { Picker } from "./Picker";
 import { RunView } from "./RunView";
 
 const MODULE = /^\s*module\s+(\w+)/gm;
@@ -25,16 +26,21 @@ export function Playground() {
     () => location.hash,
     () => "",
   );
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    isolate().finally(() => setReady(true));
-  }, []);
   const example = EXAMPLES.find((candidate) => `#${slug(candidate)}` === hash) ?? EXAMPLES[0];
-  return ready && <Challenge key={example.name} example={example} />;
+  return (
+    <>
+      <div className="question">
+        <Picker chosen={example} />
+        <span>{example.question}</span>
+      </div>
+      <Challenge key={example.name} example={example} />
+    </>
+  );
 }
 
 function Challenge({ example }: { example: Example }) {
-  const [design, setDesign] = useState(example.design.trim());
+  const { correction, file, language, recorded, sabotage, scene } = example;
+  const [source, setSource] = useState(example.source.trim());
   const [specification, setSpecification] = useState(example.specification.trim());
   const [objective, setObjective] = useState(example.objective);
   const [byModel, setByModel] = useState(false);
@@ -49,9 +55,20 @@ function Challenge({ example }: { example: Example }) {
   const [problem, setProblem] = useState("");
   const task = useRef<AbortController>(undefined);
 
-  const modules = Array.from(design.matchAll(MODULE), ([, name]) => name as string);
-  const module = modules.includes(chosen) ? chosen : modules[0];
+  const modules =
+    language === "verilog"
+      ? Array.from(source.matchAll(MODULE), ([, name]) => name as string)
+      : undefined;
+  const module = modules?.includes(chosen) ? chosen : modules?.[0];
   const violation = stale ? undefined : evidence?.counterexample?.location;
+
+  useEffect(() => {
+    const written = resume(example.name);
+    if (!written) return;
+    setSource(written.source);
+    setSpecification(written.specification);
+    setByModel(true);
+  }, [example.name]);
 
   const stop = useCallback(() => {
     if (!task.current) return;
@@ -94,11 +111,20 @@ function Challenge({ example }: { example: Example }) {
     setStatus("");
   }
 
-  const check = (source: string) =>
+  /** Starts loading what a check needs, which reports the problem if there is one. */
+  function prepare() {
+    if (!recorded) {
+      engine()
+        .ready(file)
+        .catch(() => {});
+    }
+  }
+
+  const check = (code: string) =>
     perform(async (signal) => {
-      await engine().ready();
+      await engine().ready(file);
       if (!signal.aborted) setStatus("Checking");
-      const result = await engine().check(source, module as string, specification);
+      const result = await engine().check(file, code, module, specification);
       if (!signal.aborted) setEvidence(result);
     });
 
@@ -112,67 +138,66 @@ function Challenge({ example }: { example: Example }) {
         setDraft("");
         setRun(update);
       };
-      await engine().investigate(design, objective, proxy(chat), proxy(report));
+      await engine().investigate(file, source, objective, proxy(chat), proxy(report));
     });
 
-  function correct([from, to]: [string, string]) {
-    const corrected = design.replace(from, to);
-    setDesign(corrected);
-    check(corrected);
+  function change([from, to]: [string, string]) {
+    const changed = source.replace(from, to);
+    setSource(changed);
+    if (recorded) setEvidence(recorded.proven);
+    else check(changed);
   }
 
   const untouched = specification === example.specification.trim() && module === example.module;
-  const correction = example.correction;
+  const passed = evidence?.verdict === "proven" || evidence?.verdict === "bounded_pass";
 
   return (
     <form
+      onPointerEnter={prepare}
+      onFocus={prepare}
       onSubmit={(event) => {
         event.preventDefault();
         if (status) stop();
         else if (byModel) investigate();
-        else check(design);
+        else if (recorded) setEvidence(recorded.violated);
+        else check(source);
       }}
     >
-      <div className="question">
-        <select
-          aria-label="Example"
-          value={example.name}
-          onChange={(event) => {
-            const next = EXAMPLES.find(({ name }) => name === event.target.value);
-            if (next) location.hash = slug(next);
-          }}
-        >
-          {EXAMPLES.map(({ name }) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <span>{example.question}</span>
-        {example === EXAMPLES[0] && <BreakIt />}
-      </div>
       <div className="columns">
         <div className="pane">
-          <div className="title">Design</div>
+          <div className="title">{file}</div>
           <Editor
-            label="Design"
-            language="verilog"
-            value={design}
-            onChange={edit(setDesign)}
-            line={violation?.path === "design.v" ? violation.line : undefined}
+            label="Code"
+            language={language}
+            value={source}
+            onChange={recorded ? undefined : edit(setSource)}
+            line={violation?.path === file ? violation.line : undefined}
           />
         </div>
         <div className="side">
           <div className="pane">
-            <fieldset className="title">
-              <legend className="hidden">How to say what must hold</legend>
-              <label>
-                <input type="radio" checked={!byModel} onChange={() => setByModel(false)} />
-                Specification
-              </label>
-              <label>
-                <input type="radio" checked={byModel} onChange={() => setByModel(true)} />
-                Plain English
-              </label>
-            </fieldset>
+            {recorded ? (
+              <div className="title">Specification</div>
+            ) : (
+              <fieldset className="title">
+                <legend className="hidden">How to say what must hold</legend>
+                <label>
+                  <input type="radio" checked={!byModel} onChange={() => setByModel(false)} />
+                  Specification
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    checked={byModel}
+                    onChange={() => {
+                      setByModel(true);
+                      isolate({ example: example.name, source, specification });
+                    }}
+                  />
+                  Plain English
+                </label>
+              </fieldset>
+            )}
             {byModel ? (
               <textarea
                 aria-label="Objective"
@@ -183,15 +208,15 @@ function Challenge({ example }: { example: Example }) {
             ) : (
               <Editor
                 label="Specification"
-                language="verilog"
+                language={language}
                 value={specification}
-                onChange={edit(setSpecification)}
+                onChange={recorded ? undefined : edit(setSpecification)}
                 line={violation?.path === "specification" ? violation.line : undefined}
               />
             )}
           </div>
           <div className="actions">
-            <button type="submit" disabled={!module}>
+            <button type="submit" disabled={modules?.length === 0}>
               {status ? <Square /> : byModel ? <Search /> : <ShieldCheck />}
               {status ? "Stop" : byModel ? "Investigate" : "Check"}
             </button>
@@ -210,7 +235,7 @@ function Challenge({ example }: { example: Example }) {
                 ))}
               </select>
             )}
-            {modules.length > 1 && !status && (
+            {modules && modules.length > 1 && !status && (
               <select
                 aria-label="Module"
                 value={module}
@@ -225,6 +250,12 @@ function Challenge({ example }: { example: Example }) {
               <Prose text={status} />
             </span>
           </div>
+          {recorded && (
+            <p className="muted">
+              Kani does not run in a browser, so this result is a recording.{" "}
+              <a href={url("docs/installation/")}>Install Theophrastus</a> to check your own Rust.
+            </p>
+          )}
           {byModel && !run && !status && (
             <p className="muted">
               The model is downloaded once and runs on your machine, which can take several minutes.
@@ -239,20 +270,28 @@ function Challenge({ example }: { example: Example }) {
                 {untouched && evidence.verdict === "counterexample" && (
                   <p className="challenge">
                     {example.violated}
-                    {correction && design.includes(correction[0]) && (
-                      <button type="button" className="plain" onClick={() => correct(correction)}>
+                    {correction && source.includes(correction[0]) && (
+                      <button type="button" className="plain" onClick={() => change(correction)}>
                         <Lightbulb />
                         Show me
                       </button>
                     )}
                   </p>
                 )}
-                {untouched && !stale && evidence.verdict === "proven" && (
-                  <p className="challenge">{example.proven}</p>
+                {untouched && !stale && passed && (
+                  <p className="challenge">
+                    {example.proven}
+                    {sabotage && source.includes(sabotage[0]) && (
+                      <button type="button" className="plain" onClick={() => change(sabotage)}>
+                        <Hammer />
+                        Break it
+                      </button>
+                    )}
+                  </p>
                 )}
                 <EvidenceView
                   evidence={evidence}
-                  scene={module === example.module ? afterReset(example.scene) : undefined}
+                  scene={module === example.module ? scene && afterReset(scene) : undefined}
                 />
               </>
             )}
