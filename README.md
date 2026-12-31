@@ -25,21 +25,21 @@ Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a la
 ## Spot the bug
 
 ```c
-/* Returns the average of two readings. The result lies between them. */
-int average(int first, int second) {
-    return (first + second) / 2;
+/* Returns the index halfway between `low` and `high`. */
+int middle(int low, int high) {
+    return (low + high) / 2;
 }
 ```
 
-It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers every possible input at once, and comes back with this:
+You have seen this line in many a binary search. It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers every possible input at once, and comes back with this:
 
 ```c
-average(-2147483648, -2147483647) == 0
+middle(1436844022, 1437859844) == -710131715
 ```
 
-The average of these large negative numbers is zero, because the sum overflowed. Theophrastus reports a 🔴 **COUNTEREXAMPLE** and runs the compiled code to confirm it. Add in a wider type, and the same specification comes back as 🟢 **PROVEN**. That is not "no test failed". It holds for every input, under assumptions the report spells out.
+Halfway between two valid indices lies a negative one, because the sum overflowed. Theophrastus reports a 🔴 **COUNTEREXAMPLE** and runs the compiled code to confirm it. Write `low + (high - low) / 2` instead, and the same specification comes back as 🟢 **PROVEN**. That is not "no test failed". It holds for every pair of indices, under assumptions the report spells out.
 
-The same overflow [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
+The same line [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
 
 Want to break something yourself? The [playground](https://jgalego.github.io/Theophrastus/playground/) runs an engine in your browser.
 
@@ -92,43 +92,48 @@ Theophrastus chooses for you. Each engine runs from a pinned container image tha
 
 ## Quick start
 
-You need Docker, [uv](https://docs.astral.sh/uv/), [npm](https://nodejs.org) for the web application and a model server such as [Ollama](https://ollama.com). With [Docker Compose](https://jgalego.github.io/Theophrastus/docs/installation/#with-docker-only), Docker is enough.
+You need [Docker](https://docs.docker.com/get-docker/). On Linux and macOS, this installs Theophrastus and builds CBMC, the engine for C:
 
 ```shell
-uv tool install git+https://github.com/JGalego/Theophrastus
-theophrastus engines build cbmc
+curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
 ```
 
-Check a function against a specification you wrote. This needs no model. Save the function above as `average.c` and this as `average.spec.c`:
+On Windows, use PowerShell:
+
+```powershell
+irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+```
+
+[Installation](https://jgalego.github.io/Theophrastus/docs/installation/) explains what the script does and lists other ways, such as Docker Compose.
+
+Check a function against a specification you wrote. This needs no model. Save the function above as `middle.c` and this as `middle.spec.c`:
 
 ```c
 void harness(void) {
-    INPUT(int, first);
-    INPUT(int, second);
-    int result = average(first, second);
-    int low = first < second ? first : second;
-    int high = first < second ? second : first;
-    CHECK(low <= result && result <= high, "the result lies between the two readings");
+    INPUT(int, low);
+    INPUT(int, high);
+    REQUIRE(0 <= low && low <= high, "they are indices in order");
+    int result = middle(low, high);
+    CHECK(low <= result && result <= high, "the middle lies between them");
 }
 ```
 
 ```shell
-theophrastus check cbmc average.c average average.spec.c
+theophrastus check cbmc middle.c middle middle.spec.c
 ```
 
 ```text
 🔴 COUNTEREXAMPLE
-CBMC found inputs that violate: the result lies between the two readings.
-    specification:2: first = -2147483648
-    specification:3: second = -2147483647
-    specification:4: first = -2147483648, second = -2147483647, result = 0
-    specification:5: low = -2147483648
-    specification:6: high = -2147483647
+CBMC found inputs that violate: arithmetic overflow on signed + in low + high.
+    specification:2: low = 1436844022
+    specification:3: high = 1437859844
+    specification:5: low = 1436844022, high = 1437859844
 Running the compiled code with these inputs reproduced it.
+Assumes (precondition): 0 <= low && low <= high
 Assumes (model): 64-bit little-endian Linux with a 32-bit int and a 64-bit long
 ```
 
-Or hand over the whole investigation. Start the server in one terminal:
+Or hand over the whole investigation. This needs a model, for example with [Ollama](https://ollama.com). Start the server in one terminal:
 
 ```shell
 ollama pull qwen3.6:27b
@@ -182,7 +187,7 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | --- | --- |
 | Engines, sandbox, evidence and replay of counterexamples | 🟢 Works, tested against the real engines |
 | Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
-| Autonomous investigation | 🟡 Works in tests with a scripted model. In a first trial, a 4B model on a laptop without a GPU found the overflow above by itself. Larger projects are untested. |
+| Autonomous investigation | 🟡 Works in tests with a scripted model. In a first trial, a 4B model on a laptop without a GPU found the overflow in [`moving_average.c`](examples/c/moving_average.c) by itself. Larger projects are untested. |
 | Playground in the browser | 🟢 Checks Verilog against your specification, tested end to end. With a 2B model it also works from plain English. On a laptop without a GPU it found the defect in the FIFO example within two minutes and finished after seven. |
 | Web application and server image | 🟢 Works, tested end to end with a scripted model |
 

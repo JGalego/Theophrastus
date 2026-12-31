@@ -1,14 +1,28 @@
 # Installation
 
-You need Docker, [uv](https://docs.astral.sh/uv/) and, for investigations in plain English, a model server such as [Ollama](https://ollama.com). The engine images are built for x86-64.
+You need [Docker](https://docs.docker.com/get-docker/), which runs the engines. Investigations in plain English also need a model server such as [Ollama](https://ollama.com).
 
 ## Install the program
 
+On Linux and macOS:
+
 ```shell
-uv tool install git+https://github.com/JGalego/Theophrastus
+curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
 ```
 
-The [web application](web-app.md) is included if [npm](https://nodejs.org) is available during the installation.
+On Windows, in PowerShell:
+
+```powershell
+irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+```
+
+The script needs no administrator rights. It installs [uv](https://docs.astral.sh/uv/) if it is missing, then Theophrastus, and then builds CBMC if Docker is running. Run it again to update. You can read it first: [install.sh](https://github.com/JGalego/Theophrastus/blob/main/web/site/public/install.sh), [install.ps1](https://github.com/JGalego/Theophrastus/blob/main/web/site/public/install.ps1).
+
+If you already use uv, this is enough:
+
+```shell
+uv tool install theophrastus --index https://jgalego.github.io/Theophrastus/simple/
+```
 
 ## Build the engines
 
@@ -26,6 +40,8 @@ theophrastus engines build cbmc kani
 | `verus` | Verus for Rust |
 | `sby` | SymbiYosys for Verilog |
 | `lean` | Lean with Mathlib |
+
+The engines are built for x86-64. On other processors, such as Apple silicon, Docker has to emulate it, which is slower.
 
 Without a name, the command builds all of them. Together they take about 20 GB of disk, most of it for Lean with Mathlib. `theophrastus engines list` shows which are ready.
 
@@ -57,7 +73,7 @@ A run takes minutes, or longer on a machine without a GPU. The [examples](https:
 
 ## With Docker only
 
-The repository also has a Compose file that starts the server together with Ollama. You need neither uv nor npm.
+The repository also has a Compose file that starts the server together with Ollama. You need nothing but Docker.
 
 ```shell
 git clone https://github.com/JGalego/Theophrastus

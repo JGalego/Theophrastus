@@ -39,7 +39,7 @@ Add `--path` to submit the code again after you changed it.
 
 ```shell
 theophrastus engines guide cbmc
-theophrastus check cbmc average.c average average.spec.c
+theophrastus check cbmc middle.c middle middle.spec.c
 ```
 
 Leave out the specification if the sources already contain it, for example a Kani harness or a Lean file.
