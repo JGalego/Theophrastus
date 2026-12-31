@@ -1,4 +1,4 @@
-"""The REST API, which also serves the web interface and the MCP endpoint."""
+"""The REST API, which also serves the web application and the MCP endpoint."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -302,7 +302,7 @@ def create_app(settings: Settings, service: Service | None = None) -> FastAPI:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def interface(path: str) -> FileResponse:
-        """Serves the web interface. Unknown paths belong to its client-side routes."""
+        """Serves the web application. Unknown paths belong to its client-side routes."""
         file = (_STATIC / path).resolve()
         if not file.is_relative_to(_STATIC) or not file.is_file():
             file = _STATIC / "index.html"

@@ -1,4 +1,4 @@
-"""Stands in for a language model in the tests of the web interface.
+"""Stands in for a language model in the tests of the web application.
 
 It answers every question about `average.c` as a good model would. All verdicts still come from the
 real engine.

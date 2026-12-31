@@ -278,7 +278,7 @@ def _parser() -> argparse.ArgumentParser:
         return added
 
     defaults = Settings()
-    serve = add("serve", "start the server and the web interface", _serve)
+    serve = add("serve", "start the server and the web application", _serve)
     serve.add_argument("--host", default=defaults.host)
     serve.add_argument("--port", type=int, default=defaults.port)
 
