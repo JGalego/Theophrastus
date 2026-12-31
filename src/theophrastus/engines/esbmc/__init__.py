@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
@@ -48,6 +49,7 @@ _MAX_INDUCTION_DEPTH = 32
 _CHECKS = "--overflow-check --memory-leak-check --ub-shift-check"
 _ASSUME = "__ESBMC_assume"
 _CANARY = "theophrastus_canary"
+_FALSE_CLAIM = "do { (void)(condition); __ESBMC_assert(0, claim); } while (0)"
 _STATUS = {"PASSED": "passed", "FAILED": "failed"}
 _VERSION = re.compile(r"ESBMC version (\S+)")
 _SECTION = re.compile(r"^(\S.*), function .+$")
@@ -135,13 +137,14 @@ class Esbmc(Engine):
             entry=_CANARY,
             files={
                 **workspace.files,
-                HEADER: vocabulary(_ASSUME, "__ESBMC_assert(0, claim)"),
+                HEADER: vocabulary(_ASSUME, _FALSE_CLAIM),
                 path: f'#include "{workspace.units[0]}"\n'
                 f"void {_CANARY}(void) {{ {workspace.entry}(); {end} }}\n",
             },
         )
         # ESBMC does not list the claims that it finds unreachable while it simplifies.
-        places = {(SPECIFICATION, line) for line in check_lines(task)} | {(path, 2)}
+        claims = Counter([(path, 2), *((SPECIFICATION, line) for line in check_lines(task))])
+        reached: set[tuple[str, int, str]] = set()
         remaining = float(task.timeout)
         for bound in bounds:
             script = (
@@ -152,13 +155,14 @@ class Esbmc(Engine):
             execution = await self._sandbox.run(self.image, canary.files, script, seconds)
             for result in _results(execution.stdout):
                 if result.status == "FAILED":
-                    places.discard((result.location.path, result.location.line))
+                    reached.add((result.location.path, result.location.line, result.identifier))
             remaining -= execution.seconds
-            if not places or remaining <= 1:
+            missed = claims - Counter((file, line) for file, line, _ in reached)
+            if not missed or remaining <= 1:
                 break
-        if not places:
+        if not missed:
             return evidence
-        file, line = min(places)
+        file, line = min(missed)
         where = f"line {line} of the specification" if file == SPECIFICATION else "its end"
         reason = (
             f"The pass may be vacuous. Within {bound} loop iterations, ESBMC found no execution of "

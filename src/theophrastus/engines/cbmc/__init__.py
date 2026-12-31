@@ -30,7 +30,7 @@ from theophrastus.engines.c_family import (
     vocabulary,
 )
 from theophrastus.engines.harness import audit
-from theophrastus.engines.unwinding import DEFAULT, deepen, doublings, loop_bound
+from theophrastus.engines.unwinding import DEFAULT, deepen, doublings, is_limited, loop_bound
 from theophrastus.sandbox import Execution
 
 _OPTIONAL_CHECKS = {
@@ -44,6 +44,11 @@ _OPTIONAL_CHECKS = {
 _STATUS = {"SUCCESS": "passed", "FAILURE": "failed"}
 _VERSION = re.compile(r"CBMC (\S+)")
 _OBJECT = re.compile(r"&?(\w+)!\d+@\d+")
+_CLAIM = "do { __CPROVER_assert(condition, claim); __CPROVER_cover(1); } while (0)"
+"""Marks each claim that an execution gets past, because two claims can share a line."""
+_MARKER = ".no-body.__CPROVER_cover"
+_KILLED = 137
+"""The exit status of a program that needed more memory than the sandbox offers."""
 
 type Json = dict[str, Any]
 
@@ -92,9 +97,7 @@ class Cbmc(Engine):
 
     async def _verify(self, task: Task) -> Evidence:
         assumptions = [*audit(task), PLATFORM]
-        workspace = prepare(
-            task, vocabulary("__CPROVER_assume", "__CPROVER_assert(condition, claim)")
-        )
+        workspace = prepare(task, vocabulary("__CPROVER_assume", _CLAIM))
         options = directives(task.specification)
         checks = _OPTIONAL_CHECKS.intersection(re.split(r"[ ,]+", options.get("checks", "")))
         flags = "".join(f" --{check}-check" for check in sorted(checks))
@@ -118,7 +121,7 @@ def _script(workspace: Workspace, flags: str, unwind: int) -> str:
     return (
         f"{command} --trace{flags} > /tmp/out/result.json\n"
         "status=$?\n"
-        f"{command} --cover location > /tmp/out/coverage.json\n"
+        f"{command} --cover location --cover cover > /tmp/out/coverage.json\n"
         "exit $status"
     )
 
@@ -134,7 +137,8 @@ def _read(execution: Execution) -> _Output:
         except json.JSONDecodeError:
             continue  # The tool was interrupted while writing. The status explains why.
         for message in messages:
-            results += message.get("result", [])
+            found = message.get("result", [])
+            results += [r for r in found if not r["property"].endswith(_MARKER)]
             goals += message.get("goals", [])
             if match := _VERSION.match(message.get("program", "")):
                 version = match[1]
@@ -162,9 +166,10 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
         tools={"cbmc": output.version},
         log=output.errors or execution.stderr,
     )
-    if execution.timed_out:
-        reason = "CBMC reached the time limit."
-        return common.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+    if execution.timed_out or execution.status == _KILLED:
+        limit = "reached the time limit" if execution.timed_out else "ran out of memory"
+        update = {"verdict": Verdict.INCONCLUSIVE, "reason": f"CBMC {limit}."}
+        return common.model_copy(update=update)
     if output.errors or not output.results:
         return common
     if missing := output.failures("no-body"):
@@ -207,14 +212,18 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
     coverage = Coverage(
         reached=len(goals) - len(unreached), total=len(goals), unreached_lines=lines
     )
-    reachable = set()
+    reached: set[int] = set()
+    missed: set[int] = set()
     for goal in output.goals:
-        if goal["status"] == "satisfied":
-            reachable |= _lines(goal, SPECIFICATION)
-    skipped = [line for line in check_lines(task) if line not in reachable]
+        if goal["description"].startswith("condition"):
+            lines_of = reached if goal["status"] == "satisfied" else missed
+            lines_of.add(int(goal["sourceLocation"]["line"]))
+    skipped = [line for line in check_lines(task) if line in missed or line not in reached]
     if skipped or coverage.reached == 0:
         where = f"the check on line {skipped[0]} of the specification" if skipped else function
         reason = f"The pass is vacuous. No execution satisfies the assumptions and reaches {where}."
+        if is_limited(evidence):
+            reason += " A loop that needs more iterations than the limit can also be the cause."
         return evidence.model_copy(
             update={"verdict": Verdict.INCONCLUSIVE, "reason": reason, "coverage": coverage}
         )
@@ -233,18 +242,20 @@ def _function(goal: Json) -> str:
     return name.partition("(")[0]
 
 
-def _lines(goal: Json, file: str) -> set[int]:
-    found: set[int] = set()
-    for lines in goal.get("basicBlockLines", {}).get(file, {}).values():
-        for part in lines.split(","):
-            first, _, last = part.partition("-")
-            found |= set(range(int(first), int(last or first) + 1))
-    return found
-
-
 def _is_own_defect(result: Json) -> bool:
-    file = result.get("sourceLocation", {}).get("file")
-    return file == SPECIFICATION and ".assertion." not in result["property"]
+    """Tells whether the specification fails by itself and not because the sources called it."""
+    place = result.get("sourceLocation", {})
+    if ".assertion." in result["property"]:
+        return False
+    if place.get("file") != SPECIFICATION and not _is_builtin(place):
+        return False
+    callers: list[str] = []
+    for step in result.get("trace", []):
+        if step["stepType"] == "function-call":
+            callers.append(step.get("sourceLocation", {}).get("file", SPECIFICATION))
+        elif step["stepType"] == "function-return":
+            callers.pop()
+    return all(file == SPECIFICATION or file.startswith("<") for file in callers)
 
 
 def _check(result: Json) -> Check:

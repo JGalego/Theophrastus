@@ -121,6 +121,64 @@ async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
     assert "vacuous" in evidence.reason
 
 
+@pytest.mark.parametrize(
+    ("claims", "verdict"),
+    [
+        ('CHECK(1, "a"); if (mean > 9) CHECK(mean > 8, "b");', Verdict.BOUNDED_PASS),
+        ('CHECK(1, "a"); if (mean > 9 && mean < 9) CHECK(0, "b");', Verdict.INCONCLUSIVE),
+        ('CHECK(mean == mean,\n "over two lines");', Verdict.BOUNDED_PASS),
+    ],
+)
+async def test_tells_apart_the_claims_on_a_line(
+    verify: Verify, claims: str, verdict: Verdict
+) -> None:
+    specification = (
+        f"void harness(void) {{ INPUT(int, a); int mean = average(a / 2, 0); {claims} }}"
+    )
+    evidence = await verify("cbmc", ("moving_average.c", "average"), specification)
+    assert evidence.verdict is verdict
+
+
+async def test_says_that_a_loop_limit_can_make_a_pass_vacuous(verify: Verify) -> None:
+    code = "int count(void) { int n = 0; while (n < 300) n++; return n; }"
+    specification = 'void harness(void) { CHECK(count() == 300, "it counts to 300"); }'
+    evidence = await verify("cbmc", ("a.c", "count"), specification, replace={"a.c": code})
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert "more iterations than the limit" in evidence.reason
+
+
+@pytest.mark.parametrize(
+    ("size", "verdict"), [(4, Verdict.COUNTEREXAMPLE), (8, Verdict.BOUNDED_PASS)]
+)
+async def test_blames_the_sources_for_how_they_call_a_stub(
+    verify: Verify, size: int, verdict: Verdict
+) -> None:
+    code = f"""void copy(char *to, const char *from);
+int f(char *text) {{ char buffer[{size}]; copy(buffer, text); return *buffer; }}"""
+    specification = """void copy(char *to, const char *from) { while ((*to++ = *from++)) {} }
+void harness(void) {
+    INPUT_ARRAY(char, text, 8);
+    BOUND(text[7] == 0, "short text");
+    CHECK(f(text) == text[0], "the first character");
+}"""
+    evidence = await verify("cbmc", ("a.c", "f"), specification, replace={"a.c": code})
+    assert evidence.verdict is verdict
+    assert any(assumption.kind == "stub" for assumption in evidence.assumptions)
+
+
+@pytest.mark.parametrize("copy", ["text[4] = 0;", 'strcpy(text, "long");'])
+async def test_blames_the_harness_for_its_own_mistakes(verify: Verify, copy: str) -> None:
+    specification = f"""#include <string.h>
+void harness(void) {{
+    INPUT_ARRAY(char, text, 4);
+    {copy}
+    CHECK(average(0, 0) == 0, "zero");
+}}"""
+    evidence = await verify("cbmc", ("moving_average.c", "average"), specification)
+    assert evidence.verdict is Verdict.ERROR
+    assert "The specification itself is faulty" in evidence.reason
+
+
 async def test_reports_a_faulty_harness_as_an_error(verify: Verify) -> None:
     broken = 'void harness(void) { CHECK(average(missing, 1), "claim"); }'
     evidence = await verify("cbmc", ("moving_average.c", "average"), broken)

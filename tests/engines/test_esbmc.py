@@ -106,6 +106,23 @@ async def test_notices_checks_that_the_engine_drops(verify: Verify) -> None:
     assert "vacuous" in evidence.reason
 
 
+@pytest.mark.parametrize(
+    ("claims", "verdict"),
+    [
+        ('CHECK(1, "a"); if (stack.size() == 9) CHECK(1, "b");', Verdict.INCONCLUSIVE),
+        ('CHECK(1, "a"); if (stack.size() == 1) CHECK(1, "b");', Verdict.BOUNDED_PASS),
+        ('CHECK(endless() == 0, "a");', Verdict.INCONCLUSIVE),
+    ],
+)
+async def test_tells_apart_the_claims_on_a_line(
+    verify: Verify, claims: str, verdict: Verdict
+) -> None:
+    specification = f"""int endless() {{ for (;;) {{}} }}
+void harness() {{ BoundedStack stack; stack.push(0); {claims} }}"""
+    evidence = await verify("esbmc", PUSH, specification, replace=FIXED)
+    assert evidence.verdict is verdict
+
+
 async def test_finds_a_lost_update_between_threads(verify: Verify) -> None:
     target = ("account.cpp", "deposit")
     evidence = await verify(
