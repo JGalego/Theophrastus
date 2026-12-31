@@ -195,9 +195,10 @@ class Property(BaseModel):
 
     @property
     def decisive(self) -> Attempt | None:
-        """The last attempt that established or refuted something, or else the last attempt."""
+        """The last attempt that says the most. An error says less than an undecided result."""
         conclusive = [a for a in self.attempts if a.evidence.verdict in CONCLUSIVE]
-        ranked = conclusive or self.attempts
+        completed = [a for a in self.attempts if a.evidence.verdict is not Verdict.ERROR]
+        ranked = conclusive or completed or self.attempts
         return ranked[-1] if ranked else None
 
     @computed_field  # type: ignore[prop-decorator]
