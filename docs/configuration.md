@@ -54,7 +54,7 @@ If you point it at a hosted service, your code goes there.
 
 ## Security
 
-**Untrusted code.** Engines run in disposable containers without network access, privileges or a view of your files. Submitted code is only compiled and executed there.
+**Untrusted code.** Engines run in disposable containers without network access, privileges or a view of your files. Submitted code is only compiled and executed there. With Docker Compose, the server itself controls Docker through its socket, so protect it like an administrator account.
 
 **Access.** The server has no login. Anyone who can reach it can read its projects and start runs. Keep it on localhost, or put it behind a proxy that authenticates and add the proxy's host name to the allowed hosts.
 

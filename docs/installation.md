@@ -8,6 +8,8 @@ You need Docker, [uv](https://docs.astral.sh/uv/) and, for investigations in pla
 uv tool install git+https://github.com/JGalego/Theophrastus
 ```
 
+The [web application](web-app.md) is included if [npm](https://nodejs.org) is available during the installation.
+
 ## Build the engines
 
 Each engine runs in a container image that you build once. Build only what you need:
@@ -43,11 +45,7 @@ Any other model works if its context is large enough for your code. Larger model
 theophrastus serve
 ```
 
-It listens on `http://127.0.0.1:8080`. The server keeps your projects and runs the investigations, so leave it running. Ask it whether the model and the engines are ready:
-
-```shell
-curl http://127.0.0.1:8080/api/health
-```
+It listens on `http://127.0.0.1:8080`. The server keeps your projects and runs the investigations, so leave it running. Open the address in a browser. Setup tells you whether the model and the engines are ready.
 
 ## Your first run
 
@@ -56,3 +54,17 @@ theophrastus verify ./src "Show that the parser never reads out of bounds, whate
 ```
 
 A run takes minutes, or longer on a machine without a GPU. The [examples](https://github.com/JGalego/Theophrastus/tree/main/examples) are small programs to start with.
+
+## With Docker only
+
+The repository also has a Compose file that starts the server together with Ollama. You need neither uv nor npm.
+
+```shell
+git clone https://github.com/JGalego/Theophrastus
+cd Theophrastus
+docker compose up --detach
+docker compose exec ollama ollama pull qwen3.6:27b
+docker compose exec theophrastus theophrastus engines build cbmc
+```
+
+Set `THEOPHRASTUS_MODEL_URL` to use a model server elsewhere. The server starts engines through the Docker socket, which gives it full control over Docker on that machine.

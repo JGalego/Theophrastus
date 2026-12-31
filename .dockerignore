@@ -1,0 +1,16 @@
+*
+!hatch_build.py
+!LICENSE
+!NOTICE
+!pyproject.toml
+!README.md
+!src
+!uv.lock
+!web/app
+!web/package*.json
+!web/shared
+!web/site/package.json
+!web/site/public/mark.svg
+**/__pycache__
+**/node_modules
+src/theophrastus/static
