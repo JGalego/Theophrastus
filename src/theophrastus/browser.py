@@ -11,7 +11,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, Self, override
 
 import httpx
 
@@ -87,9 +87,6 @@ class Page:
     def __init__(self, run_yosys: RunYosys, version: str) -> None:
         self._settings = Settings(model_context=8192, attempts=3, engine_timeout=_TIMEOUT)
         self._engine = Yosys(_WebAssembly(self._settings, run_yosys, version))
-
-    def modules(self, path: str, source: str) -> str:
-        return json.dumps([unit.name for unit in CodeMap({path: source}).units])
 
     async def check(self, path: str, source: str, module: str, specification: str) -> str:
         """Runs the engine on a specification the visitor wrote. No model is involved."""
@@ -184,6 +181,46 @@ class _Assertion:
     enable: _Signal
 
 
+@dataclass(frozen=True)
+class _Netlist:
+    assertions: list[_Assertion]
+    names: list[str]
+    """The signals to show in a trace. Ports come first, and clocks are left out."""
+
+    @classmethod
+    def read(cls, module: Json) -> Self:
+        wires: Json = module["netnames"]
+        signals: dict[object, _Signal] = {}
+        for name, wire in wires.items():
+            single = len(wire["bits"]) == 1
+            for index, bit in enumerate(wire["bits"]):
+                signals.setdefault(bit, _Signal(name, None if single else index))
+
+        def signal(cell: Json, port: str) -> _Signal:
+            [bit] = cell["connections"][port]
+            return signals.get(bit, _Signal(f"1'{bit}"))
+
+        cells = module["cells"].values()
+        clocks = [cell["connections"]["CLK"] for cell in cells if "CLK" in cell["connections"]]
+        return cls(
+            assertions=[
+                _Assertion(cell["attributes"].get("src", ""), signal(cell, "A"), signal(cell, "EN"))
+                for cell in cells
+                if cell["type"] == "$assert"
+            ],
+            names=[
+                name
+                for name in [
+                    *module["ports"],
+                    *(name for name in wires if name not in module["ports"]),
+                ]
+                if wires[name]["bits"] not in clocks
+                and not name.startswith(_GENERATED)
+                and "." not in name
+            ],
+        )
+
+
 class Yosys(Sby):
     """Checks Verilog with the SAT solver inside Yosys, which needs no other program."""
 
@@ -219,14 +256,14 @@ class Yosys(Sby):
         )
         if "netlist.json" not in first.files:
             return evidence
-        netlist = json.loads(first.files["netlist.json"])
-        if len(clock_edges(netlist)) > 1:
+        modules = json.loads(first.files["netlist.json"])
+        if len(clock_edges(modules)) > 1:
             reason = "The design uses more than one clock edge, which this engine cannot model."
             return evidence.model_copy(update={"verdict": Verdict.UNSUPPORTED, "reason": reason})
-        assertions = list(_assertions(netlist["modules"][task.unit.name]))
+        netlist = _Netlist.read(modules["modules"][task.unit.name])
         prove = _PROVE.format(depth=depth) + "".join(
             _REACH.format(number=number, enable=assertion.enable, depth=depth)
-            for number, assertion in enumerate(assertions)
+            for number, assertion in enumerate(netlist.assertions)
         )
         files = {"netlist.il": first.files["netlist.il"]}
         second = await self._sandbox.run(self.image, files, prove, task.timeout)
@@ -242,30 +279,30 @@ class Yosys(Sby):
                 "seconds": first.seconds + second.seconds,
             }
         )
-        return _interpret(second.files, evidence, design, assertions, depth)
+        return _interpret(second.files, evidence, design, netlist, depth)
 
 
 def _interpret(
     files: Mapping[str, str],
     evidence: Evidence,
     design: Design,
-    assertions: list[_Assertion],
+    netlist: _Netlist,
     depth: int,
 ) -> Evidence:
     outcome = files.get("prove.txt", "")
     if _VIOLATED in outcome:
-        return _violation(files, evidence, design, assertions)
+        return _violation(files, evidence, design, netlist)
     if _PROVED not in outcome and _EXHAUSTED not in outcome:
         return evidence
-    for number, assertion in enumerate(assertions):
+    for number, assertion in enumerate(netlist.assertions):
         if _VIOLATED not in files.get(f"reach{number}.txt", ""):
             check = design.statement(design.location(assertion.place))
             reason = f"The pass is vacuous. No trace of {depth} cycles reaches `{check}`."
             return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
     assumptions = evidence.assumptions
-    reason = f"No reachable state violates {plural(len(assertions), 'check')}."
+    reason = f"No reachable state violates {plural(len(netlist.assertions), 'check')}."
     if _PROVED not in outcome:
-        reason = f"No trace of {depth} cycles violates {plural(len(assertions), 'check')}."
+        reason = f"No trace of {depth} cycles violates {plural(len(netlist.assertions), 'check')}."
         condition = f"Only the first {depth} cycles were examined"
         why = "No proof by induction was found"
         assumptions = [*assumptions, Assumption(kind="bound", condition=condition, reason=why)]
@@ -274,28 +311,28 @@ def _interpret(
             "verdict": passed(assumptions),
             "reason": reason,
             "assumptions": assumptions,
-            "checks": [_check(design, a, None) for a in assertions],
+            "checks": [_check(design, a, None) for a in netlist.assertions],
         }
     )
 
 
 def _violation(
-    files: Mapping[str, str], evidence: Evidence, design: Design, assertions: list[_Assertion]
+    files: Mapping[str, str], evidence: Evidence, design: Design, netlist: _Netlist
 ) -> Evidence:
     """Reads the trace. Its last cycle violates at least one assertion."""
     cycles = list(_cycles(json.loads(files["trace.json"])))
     last = cycles[-1]
-    broken = [a for a in assertions if (a.enable.bit(last), a.condition.bit(last)) == ("1", "0")]
+    broken = [
+        assertion
+        for assertion in netlist.assertions
+        if (assertion.enable.bit(last), assertion.condition.bit(last)) == ("1", "0")
+    ]
     location = design.location(broken[0].place)
     violated = design.statement(location)
     steps = [
         Step(
             label=f"Cycle {number}",
-            values={
-                name: bits if len(bits) == 1 else str(int(bits, 2))
-                for name, bits in cycle.items()
-                if not name.startswith(_GENERATED) and "." not in name
-            },
+            values={name: str(int(cycle[name], 2)) for name in netlist.names if name in cycle},
         )
         for number, cycle in enumerate(cycles)
     ]
@@ -303,7 +340,7 @@ def _violation(
         update={
             "verdict": Verdict.COUNTEREXAMPLE,
             "reason": f"A trace of {plural(len(steps), 'cycle')} violates `{violated}`.",
-            "checks": [_check(design, a, broken) for a in assertions],
+            "checks": [_check(design, a, broken) for a in netlist.assertions],
             "counterexample": Counterexample(violated=violated, location=location, steps=steps),
             "artifacts": {"trace.vcd": files["trace.vcd"]},
         }
@@ -318,22 +355,6 @@ def _check(design: Design, assertion: _Assertion, broken: list[_Assertion] | Non
         return Check(description=description, status="passed", location=location)
     status: Literal["failed", "unknown"] = "failed" if assertion in broken else "unknown"
     return Check(description=description, status=status, location=location)
-
-
-def _assertions(netlist: Json) -> Iterator[_Assertion]:
-    signals: dict[object, _Signal] = {}
-    for name, wire in netlist["netnames"].items():
-        single = len(wire["bits"]) == 1
-        for index, bit in enumerate(wire["bits"]):
-            signals.setdefault(bit, _Signal(name, None if single else index))
-    for cell in netlist["cells"].values():
-        if cell["type"] == "$assert":
-            condition, enable = (cell["connections"][port][0] for port in ("A", "EN"))
-            yield _Assertion(
-                place=cell["attributes"].get("src", ""),
-                condition=signals.get(condition, _Signal(f"1'{condition}")),
-                enable=signals.get(enable, _Signal(f"1'{enable}")),
-            )
 
 
 def _cycles(trace: Json) -> Iterator[dict[str, str]]:

@@ -72,6 +72,7 @@ async def test_ends_a_trace_with_the_violation(page: Page) -> None:
     assert evidence.counterexample is not None
     levels = [step.values["level"] for step in evidence.counterexample.steps]
     assert levels[1:] == [str(level) for level in range(10)]
+    assert list(evidence.counterexample.steps[0].values)[:3] == ["rst", "write", "read"]
     assert [check.status for check in evidence.checks] == ["failed"]
 
 

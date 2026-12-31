@@ -1,0 +1,70 @@
+---
+import architecture from "../../../../docs/architecture.svg?url";
+import logo from "../../../../docs/logo.svg?url";
+import { BreakIt } from "../BreakIt";
+import Page from "../layouts/Page.astro";
+import { REPOSITORY, url } from "../links";
+
+const description =
+  "Theophrastus works out what your code should always do. It then searches for a proof or for the input that breaks it.";
+const average = `int average(int first, int second) {
+    return (first + second) / 2;
+}`;
+---
+
+<Page title="Theophrastus" description={description}>
+  <section class="hero">
+    <div>
+      <h1><span>Don’t just test code.</span> <span>Prove what can be proven.</span></h1>
+      <p class="lede">{description}</p>
+      <p class="links">
+        <a class="button" href={url("playground/")}>Open the playground</a>
+        <a href="#start">Get started</a>
+      </p>
+    </div>
+    <img src={logo} alt="Bust of Theophrastus with a beard of leaves" width="300" height="342" />
+  </section>
+
+  <section>
+    <h2>Can you break it?</h2>
+    <p>Find two numbers whose average does not lie between them.</p>
+    <div class="break-it">
+      <pre>{average}</pre>
+      <BreakIt client:load />
+    </div>
+  </section>
+
+  <section>
+    <h2>The model proposes. The engine decides.</h2>
+    <p>You host the language model. Only a verification engine can issue a verdict.</p>
+    <img
+      class="diagram"
+      src={architecture}
+      alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports."
+      width="1040"
+      height="700"
+      loading="lazy"
+    />
+    <ol class="steps">
+      <li><strong>Ask</strong> a question about your code</li>
+      <li><strong>Read</strong> the code</li>
+      <li><strong>Propose</strong> a specification</li>
+      <li><strong>Run</strong> an engine in a sandbox</li>
+      <li><strong>Decide</strong> on a verdict</li>
+      <li><strong>Refine</strong> and try again</li>
+      <li><strong>Report</strong> the evidence</li>
+    </ol>
+  </section>
+
+  <section id="start">
+    <h2>Get started</h2>
+    <p>For C, C++, Rust and Verilog. You need Docker, uv and Ollama.</p>
+    <pre>uv tool install git+https://github.com/JGalego/Theophrastus
+theophrastus engines build
+theophrastus serve</pre>
+    <p>Then ask from your terminal or connect your coding agent.</p>
+    <pre>theophrastus verify ./src "Show that the parser never reads out of bounds."
+claude mcp add theophrastus -- theophrastus mcp</pre>
+    <p><a href={`${REPOSITORY}#quick-start`}>Read the quick start</a></p>
+  </section>
+</Page>

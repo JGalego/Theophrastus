@@ -1,0 +1,58 @@
+---
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/ibm-plex-mono";
+import "../../../shared/theme.css";
+import "../site.css";
+import { REPOSITORY, url } from "../links";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const pages = [{ name: "Playground", path: "playground/" }];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <link rel="icon" type="image/svg+xml" href={url("mark.svg")} />
+  </head>
+  <body>
+    <header>
+      <a class="home" href={url("")}>
+        <img src={url("mark.svg")} alt="" width="36" height="36" />
+        Theophrastus
+      </a>
+      <nav>
+        {
+          pages.map(({ name, path }) => (
+            <a href={url(path)} aria-current={Astro.url.pathname === url(path) ? "page" : undefined}>
+              {name}
+            </a>
+          ))
+        }
+        <a href={REPOSITORY}>GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer>
+      <span>
+        Inspired by <a href="https://aristotle.harmonic.fun">Aristotle</a>. Not affiliated with
+        Harmonic.
+      </span>
+      <a href={`${REPOSITORY}/blob/main/LICENSE`}>Apache 2.0</a>
+    </footer>
+  </body>
+</html>

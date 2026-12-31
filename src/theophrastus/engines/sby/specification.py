@@ -81,7 +81,7 @@ class Design:
         path = self.path if location.path == SPECIFICATION else location.path
         lines = self.files.get(path, "").splitlines()
         line = self.merged_line(location)
-        return lines[line - 1].strip() if 0 < line <= len(lines) else ""
+        return lines[line - 1].strip().removesuffix(";") if 0 < line <= len(lines) else ""
 
     def assert_lines(self) -> list[int]:
         """Returns the lines of the specification that hold an assertion."""
@@ -166,7 +166,8 @@ def _assumes(root: Node) -> Iterator[Node]:
 
 def _guarded(assume: Node) -> str:
     """Writes an assumption together with the conditions under which it applies."""
-    condition = re.sub(r"^assume\s*(?:property\s*)?|;$", "", " ".join(text_of(assume).split()))
+    text = " ".join(text_of(assume).split())
+    condition = _bare(re.sub(r"^assume\s*(?:property\s*)?|;$", "", text))
     guards = []
     child, parent = assume, assume.parent
     while parent is not None:
@@ -174,9 +175,16 @@ def _guarded(assume: Node) -> str:
             predicate = next((n for n in parent.children if n.type == "cond_predicate"), None)
             branches = [n for n in parent.children if n.type == "statement_or_null"]
             negated = child in branches[1:]
-            guards.append(f"{'not ' if negated else ''}({text_of(predicate)})")
+            guard = _bare(text_of(predicate))
+            guards.append(f"not ({guard})" if negated else guard)
         child, parent = parent, parent.parent
     return f"{condition} when {' and '.join(reversed(guards))}" if guards else condition
+
+
+def _bare(expression: str) -> str:
+    """Removes parentheses around a whole expression that has no others."""
+    match = re.fullmatch(r"\(([^()]*)\)", expression)
+    return match[1] if match else expression
 
 
 def _declared(root: Node) -> set[str]:

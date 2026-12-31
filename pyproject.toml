@@ -51,6 +51,7 @@ select = [
 "src/theophrastus/domain.py" = ["S105"]
 "src/theophrastus/mcp_server.py" = ["ASYNC240", "E501"]
 "tests/*" = ["PLR2004", "S101"]
+"web/site/assemble.py" = ["S310", "S603"]
 
 [tool.mypy]
 strict = true

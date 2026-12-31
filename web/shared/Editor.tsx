@@ -1,0 +1,68 @@
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { verilog } from "@codemirror/legacy-modes/mode/verilog";
+import { Compartment } from "@codemirror/state";
+import { Decoration, lineNumbers } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import { EditorView, minimalSetup } from "codemirror";
+import { useEffect, useRef } from "react";
+
+const COLOURS = HighlightStyle.define([
+  { tag: tags.keyword, color: "var(--accent)" },
+  { tag: tags.comment, color: "var(--muted)" },
+  { tag: tags.number, color: "var(--number)" },
+]);
+const MARKED = Decoration.line({ class: "marked" });
+
+interface Props {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** The line to draw attention to. */
+  line?: number;
+}
+
+export function Editor({ label, value, onChange, line }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView>(null);
+  const mark = useRef(new Compartment());
+  const change = useRef(onChange);
+  change.current = onChange;
+
+  useEffect(() => {
+    if (!host.current) return;
+    const editor = new EditorView({
+      parent: host.current,
+      extensions: [
+        minimalSetup,
+        lineNumbers(),
+        StreamLanguage.define(verilog),
+        syntaxHighlighting(COLOURS),
+        EditorView.contentAttributes.of({ "aria-label": label }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) change.current(update.state.doc.toString());
+        }),
+        mark.current.of([]),
+      ],
+    });
+    view.current = editor;
+    return () => editor.destroy();
+  }, [label]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (editor && editor.state.doc.toString() !== value) {
+      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const marked = EditorView.decorations.of(({ state }) =>
+      line && line <= state.doc.lines
+        ? Decoration.set(MARKED.range(state.doc.line(line).from))
+        : Decoration.none,
+    );
+    view.current?.dispatch({ effects: mark.current.reconfigure(marked) });
+  }, [line]);
+
+  return <div className="editor" ref={host} />;
+}

@@ -45,7 +45,10 @@ The same overflow [sat unnoticed in Java's own binary search](https://research.g
 
 Give Theophrastus a file, a directory or a GitHub repository and say in plain English what matters. It then works through the problem on its own.
 
-![Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.](docs/architecture.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/architecture.svg">
+  <img src="docs/architecture-animated.svg" alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.">
+</picture>
 
 1. **Ask.** Send code, an objective and any requirements from the command line, a coding agent or the REST API.
 2. **Read.** [Tree-sitter](https://tree-sitter.github.io) parses the code, and Theophrastus maps its functions and modules and the calls between them. No model is involved.

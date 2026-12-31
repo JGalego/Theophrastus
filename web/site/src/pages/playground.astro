@@ -1,0 +1,15 @@
+---
+import Page from "../layouts/Page.astro";
+import { Playground } from "../playground/Playground";
+---
+
+<Page
+  title="Playground · Theophrastus"
+  description="Check a hardware design in your browser. Your code never leaves the page."
+>
+  <section class="playground">
+    <h1>Playground</h1>
+    <p>Check a hardware design in your browser. Your code never leaves the page.</p>
+    <Playground client:load />
+  </section>
+</Page>
