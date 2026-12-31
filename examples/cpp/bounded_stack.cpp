@@ -1,6 +1,5 @@
 #include "bounded_stack.hpp"
 
-// Deliberate defect: the guard admits one element too many.
 bool BoundedStack::push(int value) {
     if (size_ > kCapacity) {
         return false;

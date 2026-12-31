@@ -1,6 +1,4 @@
 // Occupancy counter for a FIFO holding up to eight entries.
-//
-// Deliberate defect: a write is accepted while the FIFO is full.
 module fifo_level (
     input  wire       clk,
     input  wire       rst,
