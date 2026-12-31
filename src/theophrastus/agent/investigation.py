@@ -24,6 +24,7 @@ from theophrastus.agent.context import (
 )
 from theophrastus.analysis import CodeMap, Unit, language_of
 from theophrastus.domain import (
+    CONCLUSIVE,
     PASSES,
     Attempt,
     Basis,
@@ -218,6 +219,15 @@ class Investigation:
             engine = self._engines[item.engine]
             self._report(f"Writing a {engine.title} specification, attempt {number}.", item.id)
             specification = await self._specify(item, engine)
+            if any(
+                (attempt.engine, attempt.specification) == (item.engine, specification)
+                for attempt in item.attempts
+            ):
+                # The same question gets the same answer, so only another engine can help.
+                self._report("The model repeats a specification.", item.id)
+                if item.verdict in CONCLUSIVE or not self._switch_engine(item):
+                    return
+                continue
             self._report(f"Running {engine.title}.", item.id)
             attempt = await self._attempt(item, specification)
             verdict = attempt.evidence.verdict
@@ -311,14 +321,16 @@ class Investigation:
         self._report(attempt.diagnosis, item.id)
         return diagnosis
 
-    def _switch_engine(self, item: Property) -> None:
+    def _switch_engine(self, item: Property) -> bool:
+        """Returns whether another engine is left to try."""
         alternative = self._engines.get(_ALTERNATIVES.get(item.engine, ""))
         if alternative is None or self._unit(item).language not in alternative.languages:
-            return
+            return False
         if any(attempt.engine == alternative.name for attempt in item.attempts):
-            return
+            return False
         self._report(f"Switching to {alternative.title}.", item.id)
         item.engine = alternative.name
+        return True
 
     async def _narrow(self, item: Property) -> None:
         """Splits an undecided property. The original stays undecided whatever the parts say."""

@@ -149,6 +149,7 @@ async def test_never_upgrades_an_undecided_property() -> None:
     run, _ = await investigate(model, "c/moving_average.c")
     parent, part = run.properties
     assert parent.verdict is Verdict.ERROR
+    assert [attempt.engine for attempt in parent.attempts] == ["cbmc", "esbmc"]
     assert part.verdict is Verdict.BOUNDED_PASS
     assert (part.origin, part.parent) == ("narrowed", parent.id)
 
