@@ -136,14 +136,16 @@ h2 {
 
 .slides #intro {
   grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 3rem;
 }
 
-#intro .stack {
+:where(#intro) .stack {
+  position: relative;
   container-type: inline-size;
 }
 
-#intro h1 {
-  font-size: min(3.5rem, 8.75cqi);
+:where(#intro) h1 {
+  font-size: min(4.25rem, 8.75cqi);
 }
 
 .slides :is(h1, h2, .lede) span {
@@ -154,8 +156,78 @@ h2 {
   text-wrap: balance;
 }
 
-.slides section .portrait {
-  width: 18.75rem;
+button.portrait {
+  display: block;
+  width: min(20rem, 26vw, 44dvh);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+button.portrait svg {
+  width: 100%;
+  height: auto;
+}
+
+/* Hangs above the text, so that it never covers it. */
+.saying {
+  position: absolute;
+  right: -2.25rem;
+  bottom: calc(100% + 1rem);
+  max-width: 21rem;
+}
+
+.saying p {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+  font: 0.875rem / 1.5 var(--mono);
+}
+
+/* The tail of the bubble. */
+.saying p::after {
+  position: absolute;
+  right: -0.45rem;
+  bottom: 1.25rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: solid var(--accent);
+  border-width: 1px 1px 0 0;
+  background: inherit;
+  content: "";
+  rotate: 45deg;
+}
+
+.saying cite {
+  font:
+    0.875rem "IBM Plex Sans Variable",
+    sans-serif;
+  color: var(--muted);
+}
+
+@media (max-height: 44rem) {
+  .saying {
+    bottom: calc(100% + 0.5rem);
+    max-width: 38rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .saying p {
+    transform-origin: bottom right;
+    animation: speak 0.2s ease-out;
+  }
+}
+
+@keyframes speak {
+  from {
+    scale: 0.9;
+    opacity: 0;
+  }
 }
 
 .pager {
@@ -346,9 +418,31 @@ h2 {
     display: none;
   }
 
-  .slides section .portrait {
+  button.portrait {
     grid-row: 1;
-    width: 9rem;
+    width: 6.5rem;
+  }
+
+  .saying {
+    right: -0.75rem;
+    bottom: calc(100% + 2rem);
+    left: 7.25rem;
+    max-width: 21rem;
+  }
+
+  .saying p {
+    gap: 0.25rem;
+    padding: 0.5rem 0.7rem;
+    font-size: min(0.8125rem, 3.4vw);
+    line-height: 1.4;
+    transform-origin: bottom left;
+  }
+
+  .saying p::after {
+    right: auto;
+    bottom: 4rem;
+    left: -0.45rem;
+    rotate: -135deg;
   }
 
   .slides > footer {

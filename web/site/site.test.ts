@@ -62,6 +62,55 @@ test("turns the sections of the front page like slides", async ({ page }) => {
   await expect(heading("Tests pass")).toBeInViewport();
 });
 
+test("lets the bust quote Theophrastus", async ({ page }) => {
+  await page.goto("./");
+  const bust = page.getByRole("button", { name: "Ask Theophrastus" });
+  await bust.click();
+  await expect(page.getByText("An unbridled horse")).toBeVisible();
+  await expect(page.getByText("Quoted by Diogenes Laertius")).toBeVisible();
+  await bust.click();
+  await expect(page.getByText("Flattery may be considered")).toBeVisible();
+  await page.getByText("Then it sets out").click();
+  await expect(page.locator("q")).toHaveCount(0);
+});
+
+test("keeps what the bust says away from the text", async ({ page }) => {
+  const windows = [
+    [320, 568],
+    [360, 740],
+    [390, 844],
+    [700, 900],
+    [840, 700],
+    [1024, 768],
+    [1366, 620],
+    [1280, 600],
+    [1408, 790],
+    [1920, 1080],
+  ] as const;
+  for (const [width, height] of windows) {
+    await page.setViewportSize({ width, height });
+    await page.goto("./");
+    for (let saying = 0; saying < 6; saying++) {
+      await page.getByRole("button", { name: "Ask Theophrastus" }).click();
+      await expect(page.locator(".saying p")).toBeInViewport({ ratio: 1 });
+      const covered = await page.evaluate(() => {
+        const bubble = document.querySelector(".saying") as HTMLElement;
+        const { left, right, top, bottom } = bubble.getBoundingClientRect();
+        const others = document.querySelectorAll(
+          "header, #intro h1, .lede, .links, #intro .portrait, body > footer",
+        );
+        return [...others].flatMap((other) => {
+          const box = other.getBoundingClientRect();
+          const apart =
+            box.left >= right || box.right <= left || box.top >= bottom || box.bottom <= top;
+          return apart ? [] : [`${other.tagName} by ${bubble.textContent}`];
+        });
+      });
+      expect(covered, `${width} x ${height}`).toEqual([]);
+    }
+  }
+});
+
 test("illustrates the documentation and copies its code", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("docs/objectives/");
@@ -159,7 +208,11 @@ test("can be stopped", async ({ page }) => {
 test("fits the screen", async ({ page }) => {
   for (const path of ["./", "playground/", "docs/objectives/", "docs/configuration/"]) {
     await page.goto(path);
-    const excess = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    expect(excess).toBeLessThanOrEqual(0);
+    const excess = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll(".slides section")].map(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    );
+    expect(Math.max(...excess), path).toBeLessThanOrEqual(0);
   }
 });

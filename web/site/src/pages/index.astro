@@ -19,6 +19,8 @@ import logo from "../../../../docs/logo.svg?raw";
 import Page from "../layouts/Page.astro";
 import { SUMMARY, url } from "../links";
 
+// The front page has margins of its own.
+const bust = logo.replace('viewBox="0 0 200 228"', 'viewBox="28 0 144 228"');
 const slides = { intro: "Introduction", how: "How it works", start: "Get started" };
 const address = (file: string) => new URL(url(file), Astro.site);
 const shell = `curl -fsSL ${address("install.sh")} | sh`;
@@ -38,6 +40,7 @@ const tiles = [
 <Page title="Theophrastus" description={SUMMARY}>
   <section id="intro">
     <div class="stack">
+      <div class="saying" role="status"></div>
       <h1>Tests pass. Proofs hold.</h1>
       <p class="lede">{SUMMARY.split(/(?<=\.) /).map((sentence) => <span>{sentence} </span>)}</p>
       <p class="links">
@@ -45,7 +48,7 @@ const tiles = [
         <a class="button plain" href="#start"><Terminal />Get started</a>
       </p>
     </div>
-    <div class="portrait" set:html={logo} />
+    <button type="button" class="portrait" aria-label="Ask Theophrastus" set:html={bust} />
   </section>
 
   <section id="how">
@@ -130,6 +133,7 @@ const tiles = [
 
 <script>
   import "../copy";
+  import "../sayings";
   import "../slides";
 
   const system = /Windows|Mac/.exec(navigator.userAgent)?.[0];
