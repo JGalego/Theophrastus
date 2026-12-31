@@ -47,6 +47,23 @@ async def test_proves_the_corrected_design(verify: Verify) -> None:
     assert evidence.verdict is Verdict.PROVEN
 
 
+async def test_treats_clocks_as_independent(verify: Verify) -> None:
+    """Both registers toggle, but nothing keeps their clocks in step."""
+    source = """module two (input clk, input other, input rst, output reg a, output reg b);
+    always @(posedge clk) a <= rst ? 1'b0 : !a;
+    always @(posedge other) b <= rst ? 1'b0 : !b;
+endmodule
+"""
+    specification = LEVEL.replace("level <= 4'd8", "a == b")
+    evidence = await verify("sby", ("two.v", "two"), specification, replace={"two.v": source})
+    assert evidence.verdict is Verdict.COUNTEREXAMPLE
+    assert "independent" in evidence.limitations[0]
+    together = {"two.v": source.replace("posedge other", "posedge clk")}
+    evidence = await verify("sby", ("two.v", "two"), specification, replace=together)
+    assert evidence.verdict is Verdict.PROVEN
+    assert not evidence.limitations
+
+
 async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
     unreachable = LEVEL.replace("if (started) assert", "if (started && rst && !rst) assert")
     evidence = await verify("sby", FIFO, unreachable)
