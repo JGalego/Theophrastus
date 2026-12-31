@@ -1,8 +1,8 @@
 """The forms in which a model answers."""
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from theophrastus.domain import Concern, Priority
 
@@ -40,6 +40,12 @@ class Plan(BaseModel):
     properties: list[PlannedProperty]
     questions: list[PlannedQuestion]
     exclusions: list[PlannedExclusion]
+
+    @classmethod
+    def limited(cls, properties: int) -> type[Self]:
+        """Asks for a limited number of properties, but still accepts an answer that has more."""
+        limit = Field(json_schema_extra={"maxItems": properties})
+        return create_model("Plan", __base__=cls, properties=(list[PlannedProperty], limit))
 
 
 class Review(BaseModel):

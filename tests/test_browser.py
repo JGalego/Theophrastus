@@ -128,7 +128,10 @@ async def test_investigates_with_the_model_of_the_visitor(page: Page) -> None:
     async def chat(request: str) -> str:
         form = json.loads(request).get("response_format")
         if form:
-            answer = json.dumps(forms[form["json_schema"]["schema"]["title"]])
+            schema = form["json_schema"]["schema"]
+            if schema["title"] == "Plan":
+                assert schema["properties"]["properties"]["maxItems"] == 1
+            answer = json.dumps(forms[schema["title"]])
         else:
             answer = f"```verilog\n{next(code)}\n```"
         return json.dumps({"choices": [{"message": {"content": answer}}]})

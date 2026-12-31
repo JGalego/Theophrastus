@@ -45,7 +45,6 @@ from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
 
 _MAX_UNITS = 12
-_MAX_PROPERTIES = 8
 _FIX_ATTEMPTS = 2
 _DEFAULT_ENGINES = {
     Language.C: "cbmc",
@@ -142,9 +141,9 @@ class Investigation:
                 documents=context.references(),
                 index=context.index(chosen),
                 source=context.source(chosen),
-                limit=_MAX_PROPERTIES,
+                limit=self._settings.properties,
             ),
-            Plan,
+            Plan.limited(self._settings.properties),
         )
         self._run.understanding = plan.understanding
         self._run.questions = [
@@ -154,7 +153,7 @@ class Investigation:
             Exclusion(subject=e.subject, reason=e.reason) for e in plan.exclusions
         ]
         planned = []
-        for proposal in plan.properties[:_MAX_PROPERTIES]:
+        for proposal in plan.properties[: self._settings.properties]:
             unit = next(self._resolve([proposal.unit], units), None)
             if unit is None:
                 reason = f"The plan refers to `{proposal.unit}`, which the sources do not define."

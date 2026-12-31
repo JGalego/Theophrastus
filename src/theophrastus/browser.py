@@ -85,7 +85,9 @@ class Page:
     """What the web page calls."""
 
     def __init__(self, run_yosys: RunYosys, version: str) -> None:
-        self._settings = Settings(model_context=8192, attempts=3, engine_timeout=_TIMEOUT)
+        self._settings = Settings(
+            model_context=8192, properties=1, attempts=3, engine_timeout=_TIMEOUT
+        )
         self._engine = Yosys(_WebAssembly(self._settings, run_yosys, version))
 
     async def check(self, path: str, source: str, module: str, specification: str) -> str:

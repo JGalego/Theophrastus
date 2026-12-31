@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     model_thinking: bool | None = None
     model_timeout: int = Field(default=1800, gt=0)
 
+    properties: int = Field(default=8, gt=0)
     attempts: int = Field(default=5, gt=0)
     concurrent_runs: int = Field(default=1, gt=0)
 
