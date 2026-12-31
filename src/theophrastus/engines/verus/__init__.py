@@ -103,9 +103,14 @@ class Verus(Engine):
         # A contradiction in the preconditions would let the engine prove anything, even this.
         canary = {**files, task.unit.path: _with_canary(files[task.unit.path], task)}
         execution = await self._sandbox.run(self.image, canary, script, task.timeout)
-        if _results(execution).get("errors"):
+        results = _results(execution)
+        if results.get("errors"):
             return evidence
-        reason = "The proof is vacuous. No input satisfies the preconditions."
+        reason = (
+            "The proof is vacuous. No input satisfies the preconditions."
+            if results.get("success")
+            else "The proof may be vacuous. Verus could not examine the preconditions."
+        )
         return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
 
 

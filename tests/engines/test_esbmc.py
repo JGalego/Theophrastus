@@ -47,6 +47,13 @@ async def test_proves_an_unbounded_loop_by_induction(verify: Verify) -> None:
     assert evidence.verdict is Verdict.PROVEN
 
 
+async def test_proves_histories_longer_than_the_first_bound(verify: Verify) -> None:
+    limit = 'INPUT(unsigned, operations);\n    REQUIRE(operations >= 20, "long histories");'
+    long = EVERY_HISTORY.replace("INPUT(unsigned, operations);", limit)
+    evidence = await verify("esbmc", PUSH, long, replace=FIXED)
+    assert evidence.verdict is Verdict.PROVEN
+
+
 async def test_replays_an_out_of_bounds_write(verify: Verify) -> None:
     evidence = await verify("esbmc", PUSH, FIVE_PUSHES)
     assert evidence.verdict is Verdict.COUNTEREXAMPLE
@@ -62,6 +69,20 @@ async def test_reports_a_limited_history_as_bounded(verify: Verify) -> None:
 
 async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
     contradiction = FIVE_PUSHES.replace("pushes <= 5", "pushes < 0")
+    evidence = await verify("esbmc", PUSH, contradiction, replace=FIXED)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert "vacuous" in evidence.reason
+
+
+async def test_notices_checks_that_the_engine_drops(verify: Verify) -> None:
+    contradiction = """void harness() {
+    BoundedStack stack;
+    CHECK(stack.size() == 0, "starts empty");
+    const unsigned pushes = 6;
+    BOUND(pushes <= 5, "number of pushes");
+    for (unsigned i = 0; i < pushes; i++) stack.push(0);
+    CHECK(stack.size() == 6, "holds every value");
+}"""
     evidence = await verify("esbmc", PUSH, contradiction, replace=FIXED)
     assert evidence.verdict is Verdict.INCONCLUSIVE
     assert "vacuous" in evidence.reason

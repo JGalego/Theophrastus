@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from theophrastus.analysis import language_of
+from theophrastus.analysis import language_of, parse, text_of, walk
 from theophrastus.domain import Assumption, Counterexample, Evidence, Language
 from theophrastus.engines.base import Task
 from theophrastus.engines.harness import ENTRY
@@ -65,6 +65,16 @@ def vocabulary(assume: str, check: str) -> str:
 def directives(specification: str) -> dict[str, str]:
     """Reads options such as `// unwind: 9` from the specification."""
     return dict(_DIRECTIVE.findall(specification))
+
+
+def check_lines(task: Task) -> list[int]:
+    """Returns the lines of the specification that check something."""
+    return [
+        node.start_point.row + 1
+        for node in walk(parse(task.specification, task.unit.language))
+        if node.type == "call_expression"
+        and text_of(node.child_by_field_name("function")) == "CHECK"
+    ]
 
 
 def prepare(task: Task, header: str) -> Workspace:

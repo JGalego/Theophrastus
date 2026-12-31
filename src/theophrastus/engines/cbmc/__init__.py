@@ -5,7 +5,6 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from theophrastus.analysis import parse, text_of, walk
 from theophrastus.domain import (
     Assumption,
     Check,
@@ -22,6 +21,7 @@ from theophrastus.engines.c_family import (
     PLATFORM,
     SPECIFICATION,
     Workspace,
+    check_lines,
     directives,
     prepare,
     replay,
@@ -186,7 +186,7 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
     for goal in output.goals:
         if goal["status"] == "satisfied":
             reachable |= _lines(goal, SPECIFICATION)
-    skipped = [line for line in _check_lines(task.specification) if line not in reachable]
+    skipped = [line for line in check_lines(task) if line not in reachable]
     if skipped or coverage.reached == 0:
         where = f"the check on line {skipped[0]} of the specification" if skipped else function
         reason = f"The pass is vacuous. No execution satisfies the assumptions and reaches {where}."
@@ -194,15 +194,6 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
             update={"verdict": Verdict.INCONCLUSIVE, "reason": reason, "coverage": coverage}
         )
     return evidence.model_copy(update={"coverage": coverage})
-
-
-def _check_lines(specification: str) -> list[int]:
-    return [
-        node.start_point.row + 1
-        for node in walk(parse(specification, Language.C))
-        if node.type == "call_expression"
-        and text_of(node.child_by_field_name("function")) == "CHECK"
-    ]
 
 
 def _lines(goal: Json, file: str) -> set[int]:

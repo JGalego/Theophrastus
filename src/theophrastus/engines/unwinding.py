@@ -28,6 +28,10 @@ def doublings(unwind: int) -> list[int]:
     return bounds
 
 
+def is_limited(evidence: Evidence) -> bool:
+    return any(assumption.reason == _REASON for assumption in evidence.assumptions)
+
+
 async def deepen[T](
     attempt: Callable[[int, int], Awaitable[tuple[Evidence, T]]],
     bounds: Iterable[int],
@@ -39,7 +43,7 @@ async def deepen[T](
     for bound in bounds:
         evidence, output = await attempt(bound, max(int(remaining), 1))
         remaining -= evidence.seconds
-        limited = any(assumption.reason == _REASON for assumption in evidence.assumptions)
+        limited = is_limited(evidence)
         if best is not None and not limited and evidence.verdict in _FAILED:
             return best
         best = evidence, output

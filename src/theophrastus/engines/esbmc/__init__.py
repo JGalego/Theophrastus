@@ -24,13 +24,21 @@ from theophrastus.engines.c_family import (
     PLATFORM,
     SPECIFICATION,
     Workspace,
+    check_lines,
     directives,
     prepare,
     replay,
     vocabulary,
 )
 from theophrastus.engines.harness import audit
-from theophrastus.engines.unwinding import DEFAULT, context_bound, deepen, loop_bound
+from theophrastus.engines.unwinding import (
+    DEFAULT,
+    context_bound,
+    deepen,
+    doublings,
+    is_limited,
+    loop_bound,
+)
 from theophrastus.sandbox import Execution
 
 _MIN_CONTEXTS = 2
@@ -101,15 +109,18 @@ class Esbmc(Engine):
         contexts = range(first, first + _MIN_CONTEXTS + 1) if threaded else [0]
         evidence, execution = await deepen(attempt, contexts, task.timeout)
         if evidence.verdict in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
-            return await self._reject_vacuous(evidence, workspace, unwind, task.timeout)
+            limit = _depth(execution) or unwind
+            bounds = [limit] if is_limited(evidence) else doublings(unwind)
+            return await self._reject_vacuous(evidence, workspace, task, bounds)
         values = _inputs(_violations(execution))
         return await replay(task, evidence, values, self._sandbox, self.image)
 
     async def _reject_vacuous(
-        self, evidence: Evidence, workspace: Workspace, unwind: int, seconds: int
+        self, evidence: Evidence, workspace: Workspace, task: Task, bounds: list[int]
     ) -> Evidence:
         """Replaces every claim with a false one. An engine that still passes never got there."""
         path = f"{_CANARY}{PurePosixPath(workspace.units[0]).suffix}"
+        end = '__ESBMC_assert(0, "the end of the harness");'
         canary = replace(
             workspace,
             units=[path, *workspace.units[1:]],
@@ -117,22 +128,34 @@ class Esbmc(Engine):
             files={
                 **workspace.files,
                 HEADER: vocabulary(_ASSUME, "__ESBMC_assert(0, claim)"),
-                path: f'#include "{workspace.units[0]}"\nvoid {_CANARY}(void) {{\n'
-                f'    {workspace.entry}();\n    __ESBMC_assert(0, "the end of the harness");\n}}\n',
+                path: f'#include "{workspace.units[0]}"\n'
+                f"void {_CANARY}(void) {{ {workspace.entry}(); {end} }}\n",
             },
         )
-        script = (
-            f"esbmc {canary.arguments} --unwind {unwind} --no-unwinding-assertions"
-            " --no-standard-checks --multi-property 2>&1"
-        )
-        execution = await self._sandbox.run(self.image, canary.files, script, seconds)
-        results = list(_results(execution.stdout))
-        reached = {result.description for result in results if result.status == "FAILED"}
-        skipped = [result for result in results if result.description not in reached]
-        if results and not skipped:
+        # ESBMC does not list the claims that it finds unreachable while it simplifies.
+        places = {(SPECIFICATION, line) for line in check_lines(task)} | {(path, 2)}
+        remaining = float(task.timeout)
+        for bound in bounds:
+            script = (
+                f"esbmc {canary.arguments} --unwind {bound} --no-unwinding-assertions"
+                " --no-standard-checks --multi-property 2>&1"
+            )
+            seconds = max(int(remaining), 1)
+            execution = await self._sandbox.run(self.image, canary.files, script, seconds)
+            for result in _results(execution.stdout):
+                if result.status == "FAILED":
+                    places.discard((result.location.path, result.location.line))
+            remaining -= execution.seconds
+            if not places or remaining <= 1:
+                break
+        if not places:
             return evidence
-        where = skipped[0].description if skipped else "the end of the harness"
-        reason = f"The pass is vacuous. No execution within {unwind} iterations reaches: {where}."
+        file, line = min(places)
+        where = f"line {line} of the specification" if file == SPECIFICATION else "its end"
+        reason = (
+            f"The pass may be vacuous. Within {bound} loop iterations, ESBMC found no execution of "
+            f"the harness that reaches {where}."
+        )
         return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
 
 
@@ -185,13 +208,18 @@ def _interpret(execution: Execution, assumptions: list[Assumption]) -> Evidence:
     return _undecided(common, execution)
 
 
-def _undecided(common: Evidence, execution: Execution) -> Evidence:
-    """Without a proof, the executions that the finished base cases examined still count."""
+def _depth(execution: Execution) -> int:
+    """Returns how many loop iterations the finished base cases examined."""
     depth = 0
     for section in execution.stdout.split(_BASE_CASE)[1:]:
         if "No bug has been found in the base case" in section:
             depth = int(section.split(maxsplit=1)[0])
-    if depth:
+    return depth
+
+
+def _undecided(common: Evidence, execution: Execution) -> Evidence:
+    """Without a proof, the executions that the finished base cases examined still count."""
+    if depth := _depth(execution):
         reason = f"ESBMC found no violation in executions of up to {depth} loop iterations."
         assumptions = [*common.assumptions, loop_bound("every location", depth)]
         update = {"verdict": Verdict.BOUNDED_PASS, "reason": reason, "assumptions": assumptions}
