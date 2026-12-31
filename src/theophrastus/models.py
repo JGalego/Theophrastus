@@ -49,6 +49,23 @@ class Model(ABC):
             ]
         raise ModelError(f"{self.name} did not answer in the requested form. {problem}")
 
+    async def problem(self) -> str:
+        """Explains why the model cannot be used, or returns an empty string."""
+        try:
+            names = await self._available()
+        except (httpx.HTTPError, LookupError, ValueError) as error:
+            detail = str(error) or type(error).__name__
+            return f"The model server at {self._settings.model_url} is unreachable. {detail}"
+        if self.name in names or f"{self.name}:latest" in names:
+            return ""
+        return f"The model server does not offer {self.name}."
+
+    async def _get(self, path: str, headers: dict[str, str]) -> Json:
+        address = self._settings.model_url.rstrip("/") + path
+        reply = await self._client.get(address, headers=headers, timeout=5)
+        result: Json = reply.raise_for_status().json()
+        return result
+
     async def _post(self, path: str, body: Json, headers: dict[str, str]) -> Json:
         address = self._settings.model_url.rstrip("/") + path
         try:
@@ -64,10 +81,16 @@ class Model(ABC):
         return result
 
     @abstractmethod
+    async def _available(self) -> set[str]: ...
+
+    @abstractmethod
     async def _chat(self, messages: list[Message], schema: Json | None) -> str: ...
 
 
 class Ollama(Model):
+    async def _available(self) -> set[str]:
+        return {entry["name"] for entry in (await self._get("/api/tags", {}))["models"]}
+
     async def _chat(self, messages: list[Message], schema: Json | None) -> str:
         body: Json = {
             "model": self.name,
@@ -86,6 +109,14 @@ class Ollama(Model):
 class OpenAICompatible(Model):
     """Any server with a chat completions endpoint, such as vLLM, llama.cpp or LM Studio."""
 
+    async def _available(self) -> set[str]:
+        return {entry["id"] for entry in (await self._get("/models", self._headers))["data"]}
+
+    @property
+    def _headers(self) -> dict[str, str]:
+        key = self._settings.model_api_key.get_secret_value()
+        return {"Authorization": f"Bearer {key}"} if key else {}
+
     async def _chat(self, messages: list[Message], schema: Json | None) -> str:
         body: Json = {"model": self.name, "messages": messages, "temperature": 0}
         if schema is not None:
@@ -93,9 +124,7 @@ class OpenAICompatible(Model):
                 "type": "json_schema",
                 "json_schema": {"name": "answer", "schema": schema},
             }
-        key = self._settings.model_api_key.get_secret_value()
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
-        reply = await self._post("/chat/completions", body, headers)
+        reply = await self._post("/chat/completions", body, self._headers)
         return str(reply["choices"][0]["message"]["content"] or "")
 
 

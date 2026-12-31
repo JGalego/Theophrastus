@@ -57,6 +57,9 @@ class ScriptedModel(Model):
         for answer in answers:
             self._answers[type(answer)].append(answer)
 
+    async def _available(self) -> set[str]:
+        return {self.name}
+
     async def _chat(self, messages: list[dict[str, str]], schema: dict[str, object] | None) -> str:
         self.prompts.append(messages[-1]["content"])
         if schema is None:

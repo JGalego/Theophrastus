@@ -45,7 +45,11 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "src/theophrastus/agent/prompts.py" = ["E501"]
+"src/theophrastus/api.py" = ["PLR0913", "PLR0917"]
+"src/theophrastus/cli.py" = ["ASYNC240", "PLR0915"]
+"src/theophrastus/client.py" = ["ANN401", "PLR0913"]
 "src/theophrastus/domain.py" = ["S105"]
+"src/theophrastus/mcp_server.py" = ["ASYNC240", "E501"]
 "tests/*" = ["PLR2004", "S101"]
 
 [tool.mypy]

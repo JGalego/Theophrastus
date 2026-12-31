@@ -1,0 +1,31 @@
+"""Reads a project from the local file system."""
+
+import subprocess
+from pathlib import Path
+
+from theophrastus.sources import SourceError, SourceTree, collect
+
+
+def read_directory(path: Path) -> SourceTree:
+    """Reads a file or directory. In a Git repository, ignored files are left out."""
+    if not path.exists():
+        raise SourceError(f"{path} does not exist.")
+    if path.is_file():
+        return collect([(path.name, path.read_bytes())])
+    files = _tracked(path) or [file for file in path.rglob("*") if file.is_file()]
+    root = path.resolve()
+    return collect(
+        (file.relative_to(path).as_posix(), file.read_bytes())
+        for file in files
+        if file.is_file() and file.resolve().is_relative_to(root)
+    )
+
+
+def _tracked(path: Path) -> list[Path]:
+    """Asks Git for tracked and new files. Returns nothing outside a repository."""
+    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    try:
+        listing = subprocess.run(command, cwd=path, capture_output=True, check=True)  # noqa: S603
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return [path / name for name in listing.stdout.decode().split("\0") if name]

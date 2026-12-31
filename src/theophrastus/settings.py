@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="THEOPHRASTUS_")
 
     data_dir: Path = Path.home() / ".local" / "share" / "theophrastus"
+    host: str = "127.0.0.1"
+    port: int = 8080
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "[::1]"]
 
     model_provider: Literal["ollama", "openai"] = "ollama"
