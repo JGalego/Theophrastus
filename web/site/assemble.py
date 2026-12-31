@@ -5,7 +5,8 @@
 """Packs Theophrastus for Pyodide, the Python that runs in the browser.
 
 Every version and hash comes from `uv.lock`. Parsers are published without a wheel for WebAssembly,
-so they are compiled here. The result is `public/python/`, which the site serves as it is.
+so they are compiled here. The result is `public/python/`, which the site serves as it is, next to
+a package index in `public/simple/` for the installers.
 """
 
 import hashlib
@@ -25,6 +26,7 @@ ROOT = SITE.parent.parent
 PYODIDE = SITE.parent / "node_modules/pyodide"
 CACHE = SITE / ".cache"
 OUTPUT = SITE / "public/python"
+INDEX = SITE / "public/simple/theophrastus"
 IMPORTED = ["httpx", "pydantic-settings", "tree-sitter", "tree-sitter-systemverilog"]
 RUNTIME = ["pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]
 PLATFORMS = ("-none-any.whl", "-cp314-cp314-pyemscripten_2026_0_wasm32.whl")
@@ -37,7 +39,9 @@ def main() -> None:
     wheels = [wheel_of(packages[name]) for name in sorted(closure(packages, IMPORTED))]
     shutil.rmtree(OUTPUT, ignore_errors=True)
     OUTPUT.mkdir(parents=True)
-    pack([*wheels, own_wheel()], OUTPUT / "packages.zip")
+    own = own_wheel()
+    pack([*wheels, own], OUTPUT / "packages.zip")
+    publish(own)
     for name in RUNTIME:
         shutil.copy(PYODIDE / name, OUTPUT)
 
@@ -87,6 +91,19 @@ def own_wheel() -> Path:
     shutil.rmtree(output, ignore_errors=True)
     run("uv", "build", "--quiet", "--wheel", "--out-dir", output, ROOT)
     return next(output.glob("*.whl"))
+
+
+def publish(wheel: Path) -> None:
+    """Offers the program in the form of a package index, which is where the installers get it."""
+    with zipfile.ZipFile(wheel) as archive:
+        if "theophrastus/static/index.html" not in archive.namelist():
+            raise SystemExit("The package has no web application. Is npm installed?")
+    shutil.rmtree(INDEX, ignore_errors=True)
+    INDEX.mkdir(parents=True)
+    shutil.copy(wheel, INDEX)
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    link = f'<a href="{wheel.name}#sha256={digest}">{wheel.name}</a>'
+    (INDEX / "index.html").write_text(f"<!doctype html>\n{link}\n", encoding="utf-8")
 
 
 def pack(wheels: list[Path], output: Path) -> None:

@@ -36,8 +36,9 @@ for (const arrow of arrows) {
 
 document.addEventListener("keydown", (event) => {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  // With a modifier, the arrow keys belong to the browser.
+  // With a modifier, the arrow keys belong to the browser. In a tab, they choose another one.
   if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target instanceof HTMLInputElement) return;
   event.preventDefault();
   move(step);
 });

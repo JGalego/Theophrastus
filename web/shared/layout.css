@@ -154,6 +154,7 @@ footer {
 }
 
 .title label {
+  position: relative;
   font-weight: 400;
   color: var(--muted);
   cursor: pointer;

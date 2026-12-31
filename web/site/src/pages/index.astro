@@ -7,10 +7,12 @@ import {
   Bot,
   Check,
   Copy,
+  Grid2x2,
   Play,
   Repeat,
   Terminal,
 } from "lucide-react";
+import { siApple, siLinux } from "simple-icons";
 import still from "../../../../docs/architecture.svg?url";
 import moving from "../../../../docs/architecture-animated.svg?url";
 import logo from "../../../../docs/logo.svg?raw";
@@ -18,11 +20,12 @@ import Page from "../layouts/Page.astro";
 import { SUMMARY, url } from "../links";
 
 const slides = { intro: "Introduction", how: "How it works", start: "Get started" };
-const install = [
-  "uv tool install git+https://github.com/JGalego/Theophrastus",
-  "theophrastus engines build cbmc",
-  "ollama pull qwen3.6:27b",
-  "theophrastus serve",
+const address = (file: string) => new URL(url(file), Astro.site);
+const shell = `curl -fsSL ${address("install.sh")} | sh`;
+const systems = [
+  { id: "linux", name: "Linux", logo: siLinux.path, command: shell },
+  { id: "macos", name: "macOS", logo: siApple.path, command: shell },
+  { id: "windows", name: "Windows", logo: "", command: `irm ${address("install.ps1")} | iex` },
 ];
 const tiles = [
   [AppWindow, "Your browser", "Drop in files or a link to GitHub", "web-app"],
@@ -73,16 +76,33 @@ const tiles = [
   <section id="start">
     <div class="stack">
       <h2><span>Put your code</span> <span>to the proof.</span></h2>
-      <p>Everything runs on your machine. You need Docker, uv, npm and Ollama.</p>
+      <p>Everything runs on your machine.</p>
       <p><a class="button" href={url("docs/installation/")}><BookOpen />Read the guide</a></p>
     </div>
     <div class="stack">
       <div class="pane install">
-        <pre>{install.map((line) => <code>{line}</code>)}</pre>
-        <button type="button" class="icon" aria-label="Copy" data-copy={install.join("\n")}>
-          <Copy />
-          <Check />
-        </button>
+        <div class="title">
+          {
+            systems.map(({ id, name, logo }) => (
+              <label>
+                <input type="radio" name="system" value={id} checked={id === "linux"} />
+                {logo ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={logo} /></svg> : <Grid2x2 />}
+                {name}
+              </label>
+            ))
+          }
+        </div>
+        {
+          systems.map(({ id, command }) => (
+            <p class={id}>
+              <code>{command}</code>
+              <button type="button" class="icon" aria-label="Copy" data-copy={command}>
+                <Copy />
+                <Check />
+              </button>
+            </p>
+          ))
+        }
       </div>
       <h3>Then ask from</h3>
       <ul class="tiles">
@@ -111,4 +131,9 @@ const tiles = [
 <script>
   import "../copy";
   import "../slides";
+
+  const system = /Windows|Mac/.exec(navigator.userAgent)?.[0];
+  const values: Record<string, string> = { Windows: "windows", Mac: "macos" };
+  const tab = document.querySelector<HTMLInputElement>(`[value="${values[system ?? ""]}"]`);
+  if (tab) tab.checked = true;
 </script>

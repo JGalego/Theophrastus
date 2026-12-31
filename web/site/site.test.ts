@@ -14,9 +14,22 @@ async function replace(page: Page, label: string, from: string, to: string) {
 test("copies a command", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("./");
-  await page.getByRole("button", { name: "Copy" }).first().click();
+  await page.getByRole("radio", { name: "Linux" }).check();
+  await page.getByRole("button", { name: "Copy" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("uv tool install");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+    /^curl .*install.sh \| sh$/,
+  );
+});
+
+test("offers the command for the system of the visitor", async ({ browser }) => {
+  const page = await browser.newPage({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7)" });
+  await page.goto("./");
+  await expect(page.getByRole("radio", { name: "macOS" })).toBeChecked();
+  await expect(page.getByText("install.ps1 | iex")).toBeHidden();
+  await page.getByRole("radio", { name: "Windows" }).check();
+  await expect(page.getByText("install.ps1 | iex")).toBeVisible();
+  await page.close();
 });
 
 test("turns the sections of the front page like slides", async ({ page }) => {
