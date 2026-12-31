@@ -1,0 +1,50 @@
+name: Installers
+
+# Runs the published commands, so it has to wait until the website is up to date.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.os }}
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Docker Desktop brings its own emulator, but Docker on Linux does not.
+      - if: matrix.os == 'ubuntu-24.04-arm'
+        run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install amd64
+      - if: runner.os != 'Windows'
+        run: curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+      - run: echo ~/.local/bin >> "$GITHUB_PATH"
+      - run: |
+          theophrastus engines list
+          theophrastus serve &
+          curl --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/health
+          curl --silent http://127.0.0.1:8080/ | grep Theophrastus
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - run: uv run pytest -m "not engine"
+      - if: runner.os == 'Linux'
+        run: uv run pytest tests/engines/test_cbmc.py
