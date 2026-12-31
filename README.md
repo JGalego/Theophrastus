@@ -43,18 +43,17 @@ The same overflow [sat unnoticed in Java's own binary search](https://research.g
 
 ## How it works
 
-Give Theophrastus a file, a directory or a GitHub repository and say in plain English what matters. It then works through the problem on its own:
+Give Theophrastus a file, a directory or a GitHub repository and say in plain English what matters. It then works through the problem on its own.
 
-1. **Reads** the code and any requirements you attach, and maps the functions and modules.
-2. **States properties**, each with the sentence in your documents or code that supports it. If your intent is unclear, it tells you what it assumed and asks.
-3. **Writes a specification** and picks the engine that suits the code.
-4. **Runs the engine** in a container without network access.
-5. **Learns from the result.** It repairs a broken specification, narrows a property that is too hard, or tries another engine.
-6. **Proposes a correction** for a defect, and puts the corrected code through the same specification.
+![Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.](docs/architecture.svg)
 
-You get a report with every assumption, limitation, tool version and command, and a bundle with everything needed to repeat the result.
-
-The [architecture](docs/architecture.md) shows how the parts fit together.
+1. **Ask.** Send code, an objective and any requirements from the command line, a coding agent or the REST API.
+2. **Read.** Theophrastus parses the code and maps its functions and modules. No model is involved.
+3. **Propose.** The model states properties, each with the sentence in your documents or code that supports it, and writes a specification for each. If your intent is unclear, Theophrastus tells you what it assumed and asks. An audit rejects any specification that would change the code.
+4. **Run.** The engine that suits the code checks the specification in a container without network access.
+5. **Decide.** The verdict is computed from the engine's output. A counterexample is replayed against the compiled code or the simulated design where that is possible.
+6. **Refine.** The model explains what went wrong. It then repairs the specification, narrows the property, tries another engine or corrects a copy of the code, which has to pass the same specification.
+7. **Report.** You get every assumption, limitation, tool version and command, and a bundle with everything needed to repeat the result.
 
 ### The model proposes. The engine decides.
 
