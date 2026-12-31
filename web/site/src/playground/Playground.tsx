@@ -106,7 +106,8 @@ function Challenge({ example }: { example: Example }) {
       const chat = await loadModel(model, signal, setDraft);
       const report = (message: string, update: Run) => {
         if (signal.aborted) return;
-        setStatus(message);
+        // The last report can arrive after the investigation has returned.
+        setStatus(update.status === "running" ? message : "");
         setDraft("");
         setRun(update);
       };
