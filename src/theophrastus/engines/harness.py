@@ -7,6 +7,7 @@ in doubt it reports a bound, which can weaken a verdict but never inflate one.
 
 import re
 from collections.abc import Iterator
+from itertools import combinations
 from typing import Literal
 
 from tree_sitter import Node
@@ -14,6 +15,7 @@ from tree_sitter import Node
 from theophrastus.analysis import CodeMap, Unit, parse, text_of, walk
 from theophrastus.domain import Assumption, Concern, Language
 from theophrastus.engines.base import SpecificationError, Task
+from theophrastus.engines.signature import signature_of
 
 ENTRY = "harness"
 _FUNCTIONS = {"function_definition", "function_item"}
@@ -73,6 +75,7 @@ def audit(task: Task) -> list[Assumption]:
         *_restricted_calls(entry, calls),
         *_fixed_arguments(entry, calls),
         *_preparation(entry, calls, unit, task.code),
+        *_separate_objects(calls, unit),
         *_stubs(root, task.code, language),
     ]
 
@@ -96,7 +99,9 @@ def _target_calls(root: Node, unit: Unit) -> list[Node]:
     if name.isidentifier() and not any(
         node.type in _NAMES and text_of(node) == name for node in walk(root)
     ):
-        raise SpecificationError(f"The harness never uses `{unit.name}`.")
+        raise SpecificationError(
+            f"The harness never uses `{unit.name}`. Call it, do not copy its code."
+        )
     return [node for node in _calls(root) if _callee(node) == name]
 
 
@@ -232,6 +237,33 @@ def _preparation(entry: Node, calls: list[Node], unit: Unit, code: CodeMap) -> I
         for receiver in dict.fromkeys(filter(None, map(_receiver, calls))):
             condition = f"{receiver} starts as constructed by the harness"
             yield Assumption(kind="precondition", condition=condition, reason="Harness setup")
+
+
+def _separate_objects(calls: list[Node], unit: Unit) -> Iterator[Assumption]:
+    """Reports parameters that could refer to one object, but never do in this harness."""
+    if unit.language not in (Language.C, Language.CPP):
+        return
+    shared = [
+        (index, parameter)
+        for index, parameter in enumerate(signature_of(unit).parameters)
+        if parameter.form in ("pointer", "reference")
+    ]
+    for (first, one), (second, other) in combinations(shared, 2):
+        if one.kind != other.kind or (one.constant and other.constant):
+            continue
+        pairs = [
+            (_object(arguments[first]), _object(arguments[second]))
+            for arguments in map(_arguments, calls)
+            if len(arguments) > second
+        ]
+        if pairs and all(left != right for left, right in pairs):
+            condition = f"{one.name} and {other.name} are different objects"
+            yield Assumption(kind="precondition", condition=condition, reason="Harness setup")
+
+
+def _object(argument: Node) -> str:
+    """Returns the variable that an argument refers to."""
+    return next((text_of(node) for node in walk(argument) if node.type == "identifier"), "")
 
 
 def _only_reads(unit: Unit) -> bool:

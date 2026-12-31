@@ -15,11 +15,16 @@ int f(int n) { return n; }
 }
 
 
-def restrictions(body: str, prefix: str = "") -> list[tuple[str, str]]:
+TWO_OBJECTS = {"a.cpp": "void f(int &from, int &to) { to += from; }"}
+
+
+def restrictions(
+    body: str, prefix: str = "", sources: dict[str, str] = SOURCES
+) -> list[tuple[str, str]]:
     task = Task(
-        sources=SOURCES,
-        code=CodeMap(SOURCES),
-        target=Target(path="a.c", symbol="f"),
+        sources=sources,
+        code=CodeMap(sources),
+        target=Target(path=next(iter(sources)), symbol="f"),
         concern=Concern.CORRECTNESS,
         specification=f'{prefix}void harness(void) {{ {body} CHECK(1, "claim"); }}',
         timeout=1,
@@ -61,6 +66,12 @@ def restrictions(body: str, prefix: str = "") -> list[tuple[str, str]]:
 )
 def test_reports_every_restriction(body: str, expected: list[tuple[str, str]]) -> None:
     assert restrictions(body) == expected
+
+
+def test_reports_objects_that_the_harness_keeps_apart() -> None:
+    apart = [("precondition", "from and to are different objects")]
+    assert restrictions("INPUT(int, a); INPUT(int, b); f(a, b);", sources=TWO_OBJECTS) == apart
+    assert restrictions("INPUT(int, a); f(a, a);", sources=TWO_OBJECTS) == []
 
 
 def test_reports_code_the_harness_supplies() -> None:
