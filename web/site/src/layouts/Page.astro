@@ -35,7 +35,7 @@ const documentation = url("docs/");
     {markdown && <link rel="alternate" type="text/markdown" href={url(markdown)} />}
     <link rel="icon" type="image/svg+xml" href={url("mark.svg")} />
   </head>
-  <body>
+  <body class:list={{ slides: Astro.slots.has("pager") }}>
     <header>
       <a class="home" href={url("")} aria-label="Theophrastus">
         <span class="portrait" aria-hidden="true" set:html={mark} />
@@ -59,6 +59,7 @@ const documentation = url("docs/");
         Inspired by <a href="https://aristotle.harmonic.fun">Aristotle</a>. Not affiliated with
         Harmonic.
       </span>
+      <slot name="pager" />
       <a href={url("licences/")}>Licences</a>
     </footer>
   </body>

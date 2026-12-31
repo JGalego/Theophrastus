@@ -3,7 +3,6 @@ section {
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 1rem;
-  margin: 7rem 0;
 }
 
 h1 {
@@ -25,24 +24,160 @@ h2 {
   text-wrap: balance;
 }
 
-.hero {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4rem;
-  margin: 4rem 0 7rem;
+.install {
+  display: flex;
+  align-items: start;
+  padding: 0.5rem;
 }
 
-.hero h1 span {
+.install pre {
+  flex: 1;
+  border: 0;
+  line-height: 1.9;
+}
+
+.install code {
   display: block;
 }
 
-.hero .portrait {
+.install code::before {
+  color: var(--accent);
+  content: "$ ";
+}
+
+.slides h3 {
+  margin-top: 1rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles a {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.tiles svg {
+  margin-bottom: 0.5rem;
+  color: var(--accent);
+}
+
+.tiles span {
+  font-size: 0.875rem;
+}
+
+.slides {
+  --gutter: max(1.5rem, calc((100vw - 73rem) / 2));
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  max-width: none;
+  height: 100dvh;
+  padding: 0;
+}
+
+.slides > :is(header, footer) {
+  padding-inline: var(--gutter);
+}
+
+.slides > footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  padding-block: 0.75rem;
+}
+
+.slides > main {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.slides section {
+  flex: 0 0 100%;
+  grid-template-columns: minmax(0, 19.5rem) minmax(0, 1fr);
+  align-content: safe center;
+  align-items: center;
+  gap: 2rem 4rem;
+  padding: 1rem var(--gutter);
+  overflow-y: auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.slides #intro {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.slides :is(h1, h2) span {
+  display: block;
+}
+
+.slides p {
+  text-wrap: balance;
+}
+
+.slides section .portrait {
   width: 18.75rem;
+}
+
+.pager {
+  gap: 0.25rem;
+}
+
+.pager a {
+  padding: 0.5rem;
+}
+
+.pager a::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  content: "";
+}
+
+.slides > footer > a {
+  justify-self: end;
+}
+
+.tiles a:hover {
+  border-color: var(--accent);
+}
+
+.pager [aria-current]::before {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slides > main {
+    scroll-behavior: smooth;
+  }
 }
 
 .lede {
   max-width: 36rem;
-  margin: 1.5rem 0 2rem;
+  margin: 0.5rem 0 1rem;
   font-size: 1.25rem;
   text-wrap: balance;
 }
@@ -78,15 +213,17 @@ h2 {
   color: var(--danger);
 }
 
+.stack,
 .diagram {
   width: 100%;
-  margin-top: 1rem;
 }
 
 .diagram img {
   display: block;
   width: 100%;
   height: auto;
+  max-height: calc(100dvh - 12rem);
+  object-fit: contain;
 }
 
 .steps {
@@ -167,19 +304,23 @@ h2 {
 }
 
 @media (max-width: 52rem) {
-  section {
-    margin: 4.5rem 0;
-  }
-
-  .hero {
+  .slides :is(#intro, #how, #start) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
-    margin: 1.5rem 0 4.5rem;
   }
 
-  .hero .portrait {
+  .slides section .portrait {
     grid-row: 1;
     width: 9rem;
+  }
+
+  .slides > footer {
+    grid-template-columns: 1fr auto;
+  }
+
+  .slides .pager {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
   }
 
   .columns {

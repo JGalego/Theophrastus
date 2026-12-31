@@ -1,16 +1,40 @@
 ---
-import { Play, Terminal } from "lucide-react";
+import {
+  AppWindow,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Bot,
+  Check,
+  Copy,
+  Play,
+  Repeat,
+  Terminal,
+} from "lucide-react";
 import still from "../../../../docs/architecture.svg?url";
 import moving from "../../../../docs/architecture-animated.svg?url";
 import logo from "../../../../docs/logo.svg?raw";
-import Commands from "../Commands.astro";
 import Page from "../layouts/Page.astro";
 import { SUMMARY, url } from "../links";
+
+const slides = { intro: "Introduction", how: "How it works", start: "Get started" };
+const install = [
+  "uv tool install git+https://github.com/JGalego/Theophrastus",
+  "theophrastus engines build cbmc",
+  "ollama pull qwen3.6:27b",
+  "theophrastus serve",
+];
+const tiles = [
+  [AppWindow, "Your browser", "Drop in files or a link to GitHub", "web-app"],
+  [Terminal, "Your terminal", "Get the verdict where you work", "command-line"],
+  [Bot, "Your coding agent", "Connect Claude Code, Codex or Cursor", "coding-agents"],
+  [Repeat, "Your pipeline", "Repeat every check without a model", "ci"],
+] as const;
 ---
 
 <Page title="Theophrastus" description={SUMMARY}>
-  <section class="hero">
-    <div>
+  <section id="intro">
+    <div class="stack">
       <h1><span>Don’t just test code.</span> <span>Prove what can be proven.</span></h1>
       <p class="lede">{SUMMARY}</p>
       <p class="links">
@@ -21,9 +45,11 @@ import { SUMMARY, url } from "../links";
     <div class="portrait" set:html={logo} />
   </section>
 
-  <section>
-    <h2>The model proposes. The engine decides.</h2>
-    <p>You host the language model. Only a verification engine can issue a verdict.</p>
+  <section id="how">
+    <div class="stack">
+      <h2><span>The model proposes.</span> <span>The engine decides.</span></h2>
+      <p>You host the language model. Only a verification engine can issue a verdict.</p>
+    </div>
     <picture class="diagram">
       <source media="(prefers-reduced-motion: reduce)" srcset={still} />
       <img
@@ -31,7 +57,6 @@ import { SUMMARY, url } from "../links";
         alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports."
         width="1040"
         height="700"
-        loading="lazy"
       />
     </picture>
     <ol class="steps">
@@ -46,22 +71,44 @@ import { SUMMARY, url } from "../links";
   </section>
 
   <section id="start">
-    <h2>Get started</h2>
-    <p>For C, C++, Rust and Verilog. You need Docker, uv and Ollama.</p>
-    <Commands
-      lines={[
-        "uv tool install git+https://github.com/JGalego/Theophrastus",
-        "theophrastus engines build cbmc",
-        "theophrastus serve",
-      ]}
-    />
-    <p>Then ask from your terminal or connect your coding agent.</p>
-    <Commands
-      lines={[
-        'theophrastus verify ./src "Show that the parser never reads out of bounds."',
-        "claude mcp add theophrastus -- theophrastus mcp",
-      ]}
-    />
-    <p><a href={url("docs/")}>Read the documentation</a></p>
+    <div class="stack">
+      <h2><span>Put your code</span> <span>to the proof.</span></h2>
+      <p>Everything runs on your machine. You need Docker, uv, npm and Ollama.</p>
+      <p><a class="button" href={url("docs/installation/")}><BookOpen />Read the guide</a></p>
+    </div>
+    <div class="stack">
+      <div class="pane install">
+        <pre>{install.map((line) => <code>{line}</code>)}</pre>
+        <button type="button" class="icon" aria-label="Copy" data-copy={install.join("\n")}>
+          <Copy />
+          <Check />
+        </button>
+      </div>
+      <h3>Then ask from</h3>
+      <ul class="tiles">
+        {
+          tiles.map(([Icon, place, text, page]) => (
+            <li>
+              <a href={url(`docs/${page}/`)}>
+                <Icon />
+                <strong>{place}</strong>
+                <span class="muted">{text}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
   </section>
+
+  <nav slot="pager" class="pager" aria-label="Sections">
+    <button type="button" class="icon" aria-label="Previous section" data-step="-1"><ArrowLeft /></button>
+    {Object.entries(slides).map(([id, title]) => <a href={`#${id}`} aria-label={title} />)}
+    <button type="button" class="icon" aria-label="Next section" data-step="1"><ArrowRight /></button>
+  </nav>
 </Page>
+
+<script>
+  import "../copy";
+  import "../slides";
+</script>

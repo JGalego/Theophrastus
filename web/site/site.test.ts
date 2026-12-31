@@ -19,6 +19,24 @@ test("copies a command", async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("uv tool install");
 });
 
+test("turns the sections of the front page like slides", async ({ page }) => {
+  await page.goto("./");
+  const heading = (name: string) => page.getByRole("heading", { name });
+  const next = page.getByRole("button", { name: "Next section" });
+  await expect(heading("Don’t just test")).toBeInViewport();
+  await page.keyboard.press("ArrowRight");
+  await expect(heading("The model proposes")).toBeInViewport();
+  await expect(heading("Don’t just test")).not.toBeInViewport();
+  await next.click();
+  await expect(heading("Put your code")).toBeInViewport();
+  await expect(next).toBeDisabled();
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading("The model proposes")).toBeInViewport();
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -100);
+  await expect(heading("Don’t just test")).toBeInViewport();
+});
+
 test("illustrates the documentation and copies its code", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("docs/objectives/");
