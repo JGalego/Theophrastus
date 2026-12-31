@@ -18,7 +18,7 @@ Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a la
 ![LGTM: not a proof](https://img.shields.io/badge/LGTM-not_a_proof-e05d44)
 ![Beard: organic](https://img.shields.io/badge/beard-organic-2f7a4c)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
+[Playground](https://jgalego.github.io/Theophrastus/playground/) · [Documentation](https://jgalego.github.io/Theophrastus/docs/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
 
 </div>
 
@@ -40,6 +40,8 @@ average(-2147483648, -2147483647) == 0
 The average of these large negative numbers is zero, because the sum overflowed. Theophrastus reports a 🔴 **COUNTEREXAMPLE** and runs the compiled code to confirm it. Add in a wider type, and the same specification comes back as 🟢 **PROVEN**. That is not "no test failed". It holds for every input, under assumptions the report spells out.
 
 The same overflow [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
+
+Want to break something yourself? The [playground](https://jgalego.github.io/Theophrastus/playground/) runs an engine in your browser.
 
 ## How it works
 
@@ -181,8 +183,9 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | Engines, sandbox, evidence and replay of counterexamples | 🟢 Works, tested against the real engines |
 | Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
 | Autonomous investigation | 🟡 Works in tests with a scripted model. In a first trial, a 4B model on a laptop without a GPU found the overflow above by itself. Larger projects are untested. |
+| Playground in the browser | 🟢 Checks Verilog against your specification, tested end to end |
 | Web interface | 🟡 In progress |
-| Server image and playground in the browser | ⚪ Planned |
+| Server image | ⚪ Planned |
 
 The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.
 
