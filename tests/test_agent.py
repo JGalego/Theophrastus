@@ -93,8 +93,6 @@ def plan(unit: str, **changes: object) -> Plan:
 
 async def investigate(model: Model, *paths: str, **sources: str) -> tuple[Run, Investigation]:
     engines = create_engines(Sandbox(SETTINGS))
-    if not await engines["cbmc"].image_id():
-        pytest.skip("The cbmc image is not built.")
     tree = SourceTree({path.rsplit("/", 1)[-1]: example(path) for path in paths} | sources)
     run = Run(project_id="p", snapshot=tree.digest, objective="Is it correct?")
     tools = Tools(model=model, engines=engines, settings=SETTINGS)

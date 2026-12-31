@@ -8,6 +8,16 @@
 
 Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a language model you host yourself.
 
+[![CI](https://github.com/JGalego/Theophrastus/actions/workflows/ci.yml/badge.svg)](https://github.com/JGalego/Theophrastus/actions/workflows/ci.yml)
+[![Python version](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2FJGalego%2FTheophrastus%2Fmain%2Fpyproject.toml)](pyproject.toml)
+[![Licence](https://img.shields.io/github/license/JGalego/Theophrastus?label=licence&color=blue)](LICENSE)
+![Telemetry: none](https://img.shields.io/badge/telemetry-none-blue)
+
+![Works on my machine: inconclusive](https://img.shields.io/badge/works_on_my_machine-inconclusive-dfb317)
+![Trust me bro: unsupported](https://img.shields.io/badge/trust_me_bro-unsupported-lightgrey)
+![LGTM: not a proof](https://img.shields.io/badge/LGTM-not_a_proof-e05d44)
+![Beard: organic](https://img.shields.io/badge/beard-organic-2f7a4c)
+
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
 
 </div>

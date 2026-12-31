@@ -8,12 +8,9 @@ pytestmark = [pytest.mark.engine, pytest.mark.anyio]
 
 
 @pytest.fixture
-async def sandbox() -> tuple[Sandbox, str]:
+def sandbox() -> tuple[Sandbox, str]:
     sandbox = Sandbox(Settings())
-    engine = create_engines(sandbox)["cbmc"]
-    if not await engine.image_id():
-        pytest.skip("The cbmc image is not built.")
-    return sandbox, engine.image
+    return sandbox, create_engines(sandbox)["cbmc"].image
 
 
 async def test_returns_status_output_and_files(sandbox: tuple[Sandbox, str]) -> None:

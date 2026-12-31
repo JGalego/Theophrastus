@@ -45,8 +45,6 @@ def verify() -> Verify:
         replace: Mapping[str, str] | None = None,
     ) -> Evidence:
         adapter = create_engines(Sandbox(Settings()))[engine]
-        if not await adapter.image_id():
-            pytest.skip(f"The {engine} image is not built.")
         root = EXAMPLES / _FOLDERS[engine]
         files = {str(p.relative_to(root)): p.read_text() for p in root.rglob("*") if p.is_file()}
         sources = {**files, **(replace or {})}
