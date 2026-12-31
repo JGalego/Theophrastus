@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="112" alt="">
+<img src="docs/logo.svg" width="150" alt="Bust of Theophrastus with a beard of leaves">
 
 # Theophrastus
 
@@ -175,6 +175,8 @@ The server has no login of its own. It listens on localhost, and you should keep
 ## The name
 
 When Aristotle left the Lyceum, he left the school and his library to Theophrastus, who went on to write the founding works of botany by looking at plants very closely. It seemed a good name for a tool that inherits an idea, keeps the library at home and trusts only what can be examined.
+
+The portrait follows an ancient bust that carries his name. The beard of leaves is our addition. His brow and nose form ⊤, the sign logicians use for "true".
 
 The idea comes from [Aristotle](https://aristotle.harmonic.fun), the verification agent by [Harmonic](https://harmonic.fun). Theophrastus is an independent project. It is not affiliated with or endorsed by Harmonic and contains none of its code.
 
