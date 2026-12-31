@@ -31,6 +31,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build]
 artifacts = ["src/theophrastus/static"]
 
+[tool.hatch.build.hooks.custom]
+
 [dependency-groups]
 dev = ["mypy", "pytest", "pytest-xdist", "ruff"]
 
