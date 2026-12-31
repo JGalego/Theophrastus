@@ -26,6 +26,8 @@ function Install-Theophrastus {
     } else {
         Write-Host "The engines need Docker with Linux containers, which is not running: https://docs.docker.com/get-docker/"
         Write-Host "Then build one:  theophrastus engines build cbmc"
+        # The installation has not failed, so its exit code must not say so.
+        $global:LASTEXITCODE = 0
     }
     if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
         Write-Host "The model needs a server such as Ollama: https://ollama.com/download"
