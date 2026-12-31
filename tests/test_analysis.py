@@ -37,6 +37,21 @@ def test_describes_a_unit() -> None:
     assert unit.traits == {"loops", "arithmetic"}
 
 
+def test_does_not_mistake_a_split_statement_for_a_function() -> None:
+    text = """int f(int a) {
+    if (a > 1) {
+#if TRIM
+        a = 0;
+    }
+#endif
+    else if (a > 0) {
+        a = 2;
+    }
+    return a;
+}"""
+    assert [unit.name for unit in CodeMap({"a.c": text}).units] == ["f"]
+
+
 def test_resolves_targets_by_short_name_unless_ambiguous() -> None:
     code = CodeMap({"a.c": "void f(void) {}", "b.c": "void f(void) {} void g(void) {}"})
     assert code.find(Target(path="", symbol="g")) is not None

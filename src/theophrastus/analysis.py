@@ -59,6 +59,8 @@ _NAMES = {
 }
 _CONCURRENCY_PREFIXES = ("pthread_", "atomic_", "mtx_", "thrd_", "Atomic", "std::thread")
 _COMMENTS = {"comment", "line_comment", "block_comment", "one_line_comment"}
+_KEYWORDS = {"if", "for", "while", "switch"}
+"""What the grammar takes for a function when a directive such as `#if` splits a statement."""
 _SCOPES = {
     "namespace_definition": "name",
     "class_specifier": "name",
@@ -173,7 +175,7 @@ def _describe_c(node: Node, path: str, language: Language) -> Unit | None:
     if node.type != "function_definition":
         return None
     name = _declared_name(node)
-    if not name:
+    if not name or name in _KEYWORDS:
         return None
     calls = frozenset(_calls(node))
     engine = ""
