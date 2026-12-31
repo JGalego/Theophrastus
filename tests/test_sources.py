@@ -50,6 +50,12 @@ def test_leaves_out_credentials_dependencies_and_binaries() -> None:
     assert list(tree) == ["README.md", "src/a.c"]
 
 
+def test_leaves_out_specifications_listed_in_the_manifest() -> None:
+    manifest = b'[[property]]\nspecification = "verification/a.c"\n'
+    files = [("a.c", b"1"), ("theophrastus.toml", manifest), ("verification/a.c", b"2")]
+    assert list(collect(files)) == ["a.c", "theophrastus.toml"]
+
+
 @pytest.mark.parametrize("path", ["../a.c", "/etc/passwd", "a/../../b.c", "..\\a.c"])
 def test_rejects_paths_that_escape(path: str) -> None:
     with pytest.raises(SourceError, match="Unsafe path"):

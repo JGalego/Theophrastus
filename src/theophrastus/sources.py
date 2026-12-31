@@ -7,12 +7,14 @@ import hashlib
 import io
 import re
 import tarfile
+import tomllib
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import PurePosixPath
 
 import httpx
 
+MANIFEST = "theophrastus.toml"
 _ARCHIVES = (".tar", ".tar.gz", ".tgz", ".zip")
 _IGNORED = {".git", ".hg", ".svn", ".venv", "__pycache__", "node_modules", "target"}
 _IGNORED |= {".aws", ".gnupg", ".kube", ".ssh"}
@@ -76,7 +78,7 @@ def collect(uploads: Iterable[tuple[str, bytes]]) -> SourceTree:
             )
     if not files:
         raise SourceError("The submission contains no usable files.")
-    return SourceTree(_without_common_root(files))
+    return SourceTree(_without_specifications(_without_common_root(files)))
 
 
 async def fetch_github(url: str, client: httpx.AsyncClient) -> tuple[SourceTree, str]:
@@ -161,3 +163,13 @@ def _without_common_root(files: dict[str, str]) -> dict[str, str]:
     if len(roots) != 1 or any("/" not in path for path in files):
         return files
     return {path.split("/", 1)[1]: text for path, text in files.items()}
+
+
+def _without_specifications(files: dict[str, str]) -> dict[str, str]:
+    """Drops the specifications a manifest refers to. They describe the project's code."""
+    try:
+        entries = tomllib.loads(files.get(MANIFEST, "")).get("property", [])
+        listed = {entry.get("specification") for entry in entries}
+    except (tomllib.TOMLDecodeError, AttributeError):
+        return files
+    return {path: text for path, text in files.items() if path not in listed}
