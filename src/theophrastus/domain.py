@@ -34,6 +34,10 @@ VERDICT_MEANING = {
 }
 
 
+PASSES = {Verdict.PROVEN, Verdict.BOUNDED_PASS}
+CONCLUSIVE = PASSES | {Verdict.COUNTEREXAMPLE}
+
+
 class Language(StrEnum):
     C = "c"
     CPP = "cpp"
@@ -182,9 +186,15 @@ class Property(BaseModel):
     fix: Fix | None = None
 
     @property
-    def evidence(self) -> Evidence | None:
-        """The evidence of the last attempt, which decides the property."""
-        return self.attempts[-1].evidence if self.attempts else None
+    def decisive(self) -> Attempt | None:
+        """The last attempt that established or refuted something, or else the last attempt."""
+        conclusive = [a for a in self.attempts if a.evidence.verdict in CONCLUSIVE]
+        ranked = conclusive or self.attempts
+        return ranked[-1] if ranked else None
+
+    @property
+    def verdict(self) -> Verdict | None:
+        return self.decisive.evidence.verdict if self.decisive else None
 
 
 class Question(BaseModel):

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     model_name: str = "qwen3.6:27b"
     model_api_key: SecretStr = SecretStr("")
     model_context: int = Field(default=32768, ge=4096)
+    model_thinking: bool | None = None
     model_timeout: int = Field(default=1800, gt=0)
 
     attempts: int = Field(default=5, gt=0)

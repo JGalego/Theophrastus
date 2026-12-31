@@ -1,0 +1,70 @@
+"""The forms in which a model answers."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from theophrastus.domain import Concern, Priority
+
+
+class Selection(BaseModel):
+    """The units worth reading in full."""
+
+    units: list[str] = Field(description="Identifiers from the list, most important first")
+
+
+class PlannedProperty(BaseModel):
+    title: str = Field(description="At most eight words")
+    statement: str = Field(description="One precise sentence that is either true or false")
+    unit: str = Field(description="Identifier of the function or module it is about")
+    concern: Concern
+    engine: str = Field(description="Name of the most suitable engine")
+    priority: Priority
+    priority_reason: str = Field(description="One sentence on what a violation would cost")
+    requested: bool = Field(description="True only if the objective asks for this property")
+    quote: str = Field(description="Exact words that state the intent, or empty if inferred")
+
+
+class PlannedQuestion(BaseModel):
+    question: str
+    assumption: str = Field(description="What will be assumed until the question is answered")
+
+
+class PlannedExclusion(BaseModel):
+    subject: str
+    reason: str
+
+
+class Plan(BaseModel):
+    understanding: str = Field(description="Two or three sentences on what the code does")
+    properties: list[PlannedProperty]
+    questions: list[PlannedQuestion]
+    exclusions: list[PlannedExclusion]
+
+
+class Review(BaseModel):
+    problem: str = Field(description="What the specification fails to check, or empty")
+    faithful: bool = Field(description="True if the checks express the statement")
+
+
+class Diagnosis(BaseModel):
+    explanation: str = Field(description="Two or three sentences that refer to the values")
+    cause: Literal["defect_in_code", "impossible_input", "wrong_specification"]
+    advice: str = Field(description="What to change in the specification, or empty for a defect")
+
+
+class NarrowerProperty(BaseModel):
+    title: str = Field(description="At most eight words")
+    statement: str = Field(description="One precise sentence that is easier to verify")
+
+
+class Narrowing(BaseModel):
+    properties: list[NarrowerProperty] = Field(max_length=3)
+
+
+class Explanation(BaseModel):
+    explanation: str = Field(description="One or two sentences on what the change does")
+
+
+class FileName(BaseModel):
+    path: str = Field(description="File name ending in .c, .cpp, .rs, .v or .lean")

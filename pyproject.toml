@@ -44,6 +44,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"src/theophrastus/agent/prompts.py" = ["E501"]
 "src/theophrastus/domain.py" = ["S105"]
 "tests/*" = ["PLR2004", "S101"]
 
