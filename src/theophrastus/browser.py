@@ -186,6 +186,7 @@ class _Netlist:
     assertions: list[_Assertion]
     names: list[str]
     """The signals to show in a trace. Ports come first, and clocks are left out."""
+    clocked: bool
 
     @classmethod
     def read(cls, module: Json) -> Self:
@@ -218,6 +219,7 @@ class _Netlist:
                 and not name.startswith(_GENERATED)
                 and "." not in name
             ],
+            clocked=bool(clocks),
         )
 
 
@@ -320,7 +322,8 @@ def _violation(
     files: Mapping[str, str], evidence: Evidence, design: Design, netlist: _Netlist
 ) -> Evidence:
     """Reads the trace. Its last cycle violates at least one assertion."""
-    cycles = list(_cycles(json.loads(files["trace.json"])))
+    # With a clock, the first entry is the state before the first cycle.
+    cycles = list(_cycles(json.loads(files["trace.json"])))[int(netlist.clocked) :]
     last = cycles[-1]
     broken = [
         assertion
@@ -367,7 +370,6 @@ def _cycles(trace: Json) -> Iterator[dict[str, str]]:
             bits.append(
                 bits[-1] if symbol == "." else next(labels, "") if symbol in "=4" else symbol
             )
-        # The first entry is the state before the first cycle.
-        signals[signal["name"]] = bits[1:]
+        signals[signal["name"]] = bits
     for number in range(max(len(bits) for bits in signals.values())):
         yield {name: bits[number] for name, bits in signals.items() if number < len(bits)}

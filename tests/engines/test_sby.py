@@ -88,3 +88,18 @@ async def test_rejects_specifications_that_change_the_design(
     evidence = await verify("sby", FIFO, f"{LEVEL}\n{addition}")
     assert evidence.verdict is Verdict.ERROR
     assert complaint in evidence.reason
+
+
+async def test_checks_a_design_without_a_clock(verify: Verify) -> None:
+    source = """module average (input [7:0] first, input [7:0] second, output [7:0] result);
+    assign result = (first + second) >> 1;
+endmodule
+"""
+    specification = "always @* if (first <= second) assert (first <= result && result <= second);"
+    target = ("average.v", "average")
+    evidence = await verify("sby", target, specification, replace={"average.v": source})
+    assert evidence.verdict is Verdict.COUNTEREXAMPLE
+    assert evidence.counterexample is not None
+    assert evidence.counterexample.replayed
+    values = evidence.counterexample.steps[0].values
+    assert (int(values["first"]) + int(values["second"])) % 256 // 2 == int(values["result"])

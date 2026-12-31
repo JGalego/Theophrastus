@@ -76,6 +76,13 @@ async def test_ends_a_trace_with_the_violation(page: Page) -> None:
     assert [check.status for check in evidence.checks] == ["failed"]
 
 
+async def test_checks_a_design_without_a_clock(page: Page) -> None:
+    source = "module half (input [7:0] a, output [7:0] b); assign b = (a + 8'd1) >> 1; endmodule"
+    evidence = await check(page, source, "half", "always @* assert (a == 0 || b != 0);")
+    assert evidence.counterexample is not None
+    assert [step.values for step in evidence.counterexample.steps] == [{"a": "255", "b": "0"}]
+
+
 async def test_reports_a_bound_when_induction_fails(page: Page) -> None:
     specification = LEVEL.replace("level <= 4'd8", "count != 8'd200")
     evidence = await check(page, COUNTER, "counter", specification)

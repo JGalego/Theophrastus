@@ -208,11 +208,12 @@ def _interpret(
     if failed:
         location = design.location(failed[0]["location"])
         violated = design.statement(location) or failed[0]["name"]
+        # Property directed reachability does not report the length of its trace.
+        length = f" of {plural(failed[0]['depth'] + 1, cycle)}" if "depth" in failed[0] else ""
         return common.model_copy(
             update={
                 "verdict": Verdict.COUNTEREXAMPLE,
-                "reason": f"A trace of {plural(failed[0]['depth'] + 1, cycle)} violates "
-                f"`{violated}`.",
+                "reason": f"A trace{length} violates `{violated}`.",
                 "counterexample": Counterexample(violated=violated, location=location, steps=[]),
             }
         )
