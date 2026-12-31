@@ -1,0 +1,282 @@
+"""CBMC, a bounded model checker for C."""
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from theophrastus.analysis import parse, text_of, walk
+from theophrastus.domain import (
+    Assumption,
+    Check,
+    Counterexample,
+    Coverage,
+    Evidence,
+    Language,
+    Location,
+    Step,
+    Verdict,
+)
+from theophrastus.engines.base import Engine, Task, passed, plural
+from theophrastus.engines.c_family import (
+    PLATFORM,
+    SPECIFICATION,
+    Workspace,
+    directives,
+    prepare,
+    replay,
+    vocabulary,
+)
+from theophrastus.engines.harness import audit
+from theophrastus.engines.unwinding import DEFAULT, deepen, doublings, loop_bound
+from theophrastus.sandbox import Execution
+
+_OPTIONAL_CHECKS = {
+    "conversion",
+    "float-overflow",
+    "memory-leak",
+    "nan",
+    "pointer-overflow",
+    "unsigned-overflow",
+}
+_STATUS = {"SUCCESS": "passed", "FAILURE": "failed"}
+_VERSION = re.compile(r"CBMC (\S+)")
+_OBJECT = re.compile(r"&?(\w+)!\d+@\d+")
+
+type Json = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class _Output:
+    results: list[Json]
+    goals: list[Json]
+    errors: str
+    version: str
+
+    def failures(self, kind: str) -> list[Json]:
+        """Returns failed results whose property identifier names the given class."""
+        return [
+            r for r in self.results if r["status"] == "FAILURE" and f".{kind}." in r["property"]
+        ]
+
+
+class Cbmc(Engine):
+    name = "cbmc"
+    title = "CBMC"
+    languages = frozenset({Language.C})
+    strengths = (
+        "C functions. Memory safety, undefined behaviour and functional properties. Covers every "
+        "input of loop-free code and of loops with a fixed limit. Otherwise bounded."
+    )
+    homepage = "https://github.com/diffblue/cbmc"
+    licence = "BSD-4-Clause"
+
+    async def _verify(self, task: Task) -> Evidence:
+        assumptions = [*audit(task), PLATFORM]
+        workspace = prepare(
+            task, vocabulary("__CPROVER_assume", "__CPROVER_assert(condition, claim)")
+        )
+        options = directives(task.specification)
+        checks = _OPTIONAL_CHECKS.intersection(re.split(r"[ ,]+", options.get("checks", "")))
+        flags = "".join(f" --{check}-check" for check in sorted(checks))
+
+        async def attempt(unwind: int, seconds: int) -> tuple[Evidence, _Output]:
+            script = _script(workspace, flags, unwind)
+            execution = await self._sandbox.run(self.image, workspace.files, script, seconds)
+            evidence = _interpret(execution, assumptions, unwind).model_copy(
+                update={"command": script, "inputs": workspace.added, "seconds": execution.seconds}
+            )
+            return evidence, _read(execution)
+
+        unwind = int(options.get("unwind", DEFAULT))
+        evidence, output = await deepen(attempt, doublings(unwind), task.timeout)
+        evidence = _reject_vacuous(evidence, output, task)
+        return await replay(task, evidence, _inputs(output.results), self._sandbox, self.image)
+
+
+def _script(workspace: Workspace, flags: str, unwind: int) -> str:
+    command = f"cbmc {workspace.arguments} --unwind {unwind} --drop-unused-functions --json-ui"
+    return (
+        f"{command} --trace{flags} > /tmp/out/result.json\n"
+        "status=$?\n"
+        f"{command} --cover location > /tmp/out/coverage.json\n"
+        "exit $status"
+    )
+
+
+def _read(execution: Execution) -> _Output:
+    results: list[Json] = []
+    goals: list[Json] = []
+    errors: list[str] = []
+    version = ""
+    for name in ("result.json", "coverage.json"):
+        try:
+            messages: list[Json] = json.loads(execution.files.get(name, "[]"))
+        except json.JSONDecodeError:
+            continue  # The tool was interrupted while writing. The status explains why.
+        for message in messages:
+            results += message.get("result", [])
+            goals += message.get("goals", [])
+            if match := _VERSION.match(message.get("program", "")):
+                version = match[1]
+            if message.get("messageType") == "ERROR" and name == "result.json":
+                place = message.get("sourceLocation", {})
+                prefix = f"{place['file']}:{place['line']}: " if "line" in place else ""
+                errors.append(prefix + message["messageText"])
+    return _Output(results, goals, "\n".join(errors), version)
+
+
+def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int) -> Evidence:
+    output = _read(execution)
+    common = Evidence(
+        verdict=Verdict.ERROR,
+        reason="CBMC could not analyse the program.",
+        checks=[_check(result) for result in output.results],
+        assumptions=assumptions,
+        tools={"cbmc": output.version},
+        log=output.errors or execution.stderr,
+    )
+    if execution.timed_out:
+        reason = "CBMC reached the time limit."
+        return common.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+    if not output.results:
+        return common
+    if missing := output.failures("no-body"):
+        names = ", ".join(sorted({result["property"].rsplit(".", 1)[-1] for result in missing}))
+        reason = f"The sources do not define {names}. The specification must provide a stub."
+        return common.model_copy(update={"reason": reason})
+    incomplete = [*output.failures("unwind"), *output.failures("recursion")]
+    violations = [r for r in output.results if r["status"] == "FAILURE" and r not in incomplete]
+    own = [r for r in violations if _is_own_defect(r)]
+    if own:
+        reason = f"The specification itself is faulty: {_describe(own[0])}."
+        return common.model_copy(update={"reason": reason})
+    if violations:
+        return common.model_copy(
+            update={
+                "verdict": Verdict.COUNTEREXAMPLE,
+                "reason": f"CBMC found inputs that violate: {violations[-1]['description']}.",
+                "counterexample": _counterexample(violations[-1]),
+            }
+        )
+    assumptions = [*assumptions, *(loop_bound(_place(r), unwind) for r in incomplete)]
+    count = plural(len(output.results) - len(incomplete), "check")
+    return common.model_copy(
+        update={
+            "verdict": passed(assumptions),
+            "reason": f"CBMC found no violation in {count}.",
+            "checks": [_check(r) for r in output.results if r not in incomplete],
+            "assumptions": assumptions,
+        }
+    )
+
+
+def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence:
+    """Measures what the engine could reach and withdraws a pass that never got to its checks."""
+    if evidence.verdict not in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
+        return evidence
+    function = task.unit.name
+    goals = [g for g in output.goals if g["sourceLocation"].get("function") == function]
+    unreached = [g for g in goals if g["status"] != "satisfied"]
+    lines = sorted({int(g["sourceLocation"]["line"]) for g in unreached})
+    coverage = Coverage(
+        reached=len(goals) - len(unreached), total=len(goals), unreached_lines=lines
+    )
+    reachable = set()
+    for goal in output.goals:
+        if goal["status"] == "satisfied":
+            reachable |= _lines(goal, SPECIFICATION)
+    skipped = [line for line in _check_lines(task.specification) if line not in reachable]
+    if skipped or coverage.reached == 0:
+        where = f"the check on line {skipped[0]} of the specification" if skipped else function
+        reason = f"The pass is vacuous. No execution satisfies the assumptions and reaches {where}."
+        return evidence.model_copy(
+            update={"verdict": Verdict.INCONCLUSIVE, "reason": reason, "coverage": coverage}
+        )
+    return evidence.model_copy(update={"coverage": coverage})
+
+
+def _check_lines(specification: str) -> list[int]:
+    return [
+        node.start_point.row + 1
+        for node in walk(parse(specification, Language.C))
+        if node.type == "call_expression"
+        and text_of(node.child_by_field_name("function")) == "CHECK"
+    ]
+
+
+def _lines(goal: Json, file: str) -> set[int]:
+    found: set[int] = set()
+    for lines in goal.get("basicBlockLines", {}).get(file, {}).values():
+        for part in lines.split(","):
+            first, _, last = part.partition("-")
+            found |= set(range(int(first), int(last or first) + 1))
+    return found
+
+
+def _is_own_defect(result: Json) -> bool:
+    file = result.get("sourceLocation", {}).get("file")
+    return file == SPECIFICATION and ".assertion." not in result["property"]
+
+
+def _check(result: Json) -> Check:
+    return Check(
+        description=result["description"],
+        status=_STATUS.get(result["status"], "unknown"),  # type: ignore[arg-type]
+        location=_location(result),
+    )
+
+
+def _location(result: Json) -> Location | None:
+    place = result.get("sourceLocation", {})
+    if "file" not in place or "line" not in place:
+        return None
+    return Location(path=place["file"], line=int(place["line"]))
+
+
+def _place(result: Json) -> str:
+    location = _location(result)
+    return f"{location.path}:{location.line}" if location else result["property"]
+
+
+def _describe(result: Json) -> str:
+    return f"{result['description']} at {_place(result)}"
+
+
+def _counterexample(result: Json) -> Counterexample:
+    steps: list[Step] = []
+    for step in result.get("trace", []):
+        place = step.get("sourceLocation", {})
+        if step["stepType"] != "assignment" or step["hidden"] or "function" not in place:
+            continue
+        name = step["lhs"]
+        if "$" in name or name.startswith("return_value"):
+            continue
+        label = f"{place['file']}:{place['line']}"
+        if not steps or steps[-1].label != label:
+            steps.append(Step(label=label, values={}))
+        steps[-1].values[name] = _render(step["value"])
+    location = _location(result)
+    return Counterexample(violated=result["description"], location=location, steps=steps)
+
+
+def _inputs(results: list[Json]) -> dict[str, str]:
+    """Returns the initial value of every harness variable in the trace of the reported failure."""
+    values: dict[str, str] = {}
+    traces = [result["trace"] for result in results if "trace" in result]
+    for step in traces[-1] if traces else []:
+        place = step.get("sourceLocation", {})
+        if step["stepType"] == "assignment" and place.get("file") == SPECIFICATION:
+            values.setdefault(step["lhs"], _render(step["value"]))
+    return {name: value for name, value in values.items() if name.isidentifier()}
+
+
+def _render(value: Json) -> str:
+    """Writes a trace value as a C initialiser."""
+    if "members" in value:
+        members = (f".{m['name']} = {_render(m['value'])}" for m in value["members"])
+        return f"{{ {', '.join(members)} }}"
+    if "elements" in value:
+        return f"{{ {', '.join(_render(e['value']) for e in value['elements'])} }}"
+    data = value.get("data", "?")
+    return str(data).lower() if isinstance(data, bool) else _OBJECT.sub(r"&\1", str(data))

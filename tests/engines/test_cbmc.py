@@ -1,0 +1,71 @@
+import pytest
+
+from tests.conftest import Verify
+from theophrastus.domain import Verdict
+
+pytestmark = [pytest.mark.engine, pytest.mark.anyio]
+
+PUSH = """void harness(void) {
+    INPUT(ring_buffer, ring);
+    INPUT(uint8_t, value);
+    REQUIRE(ring.count <= RING_CAPACITY && ring.head < RING_CAPACITY, "documented invariant");
+    size_t before = ring.count;
+    bool accepted = ring_push(&ring, value);
+    CHECK(ring.count <= RING_CAPACITY, "count never exceeds the capacity");
+    CHECK(accepted == (before < RING_CAPACITY), "push succeeds exactly when there is room");
+}"""
+AVERAGE = """void harness(void) {
+    INPUT(int, first);
+    INPUT(int, second);
+    int mean = average(first, second);
+    CHECK((first <= mean && mean <= second) || (second <= mean && mean <= first), "in between");
+}"""
+SEARCH = """// unwind: 2
+void harness(void) {
+    INPUT_ARRAY(int, values, 5);
+    INPUT(int, length);
+    INPUT(int, key);
+    BOUND(0 <= length && length <= 5, "array length");
+    int found = binary_search(values, length, key);
+    CHECK(found == -1 || values[found] == key, "a result is an index of the key");
+}"""
+
+
+async def test_proves_loop_free_code_for_every_input(verify: Verify) -> None:
+    evidence = await verify("cbmc", ("ring_buffer.c", "ring_push"), PUSH)
+    assert evidence.verdict is Verdict.PROVEN
+    assert [a.kind for a in evidence.assumptions] == ["precondition", "model"]
+    assert evidence.coverage is not None
+    assert evidence.coverage.reached == evidence.coverage.total > 0
+    assert evidence.tools["cbmc"]
+    assert "@sha256:" in evidence.image
+
+
+async def test_replays_a_counterexample_in_compiled_code(verify: Verify) -> None:
+    evidence = await verify("cbmc", ("moving_average.c", "average"), AVERAGE)
+    assert evidence.verdict is Verdict.COUNTEREXAMPLE
+    assert evidence.counterexample is not None
+    assert evidence.counterexample.replayed
+    assert "signed integer overflow" in evidence.artifacts["reproducer.log"]
+
+
+async def test_reports_a_limited_search_as_bounded(verify: Verify) -> None:
+    evidence = await verify("cbmc", ("binary_search.c", "binary_search"), SEARCH)
+    assert evidence.verdict is Verdict.BOUNDED_PASS
+    conditions = [a.condition for a in evidence.assumptions if a.kind == "bound"]
+    assert "0 <= length && length <= 5" in conditions
+    assert not any("unwound" in condition for condition in conditions)
+
+
+async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
+    contradiction = PUSH.replace("ring.head < RING_CAPACITY", "ring.count > RING_CAPACITY")
+    evidence = await verify("cbmc", ("ring_buffer.c", "ring_push"), contradiction)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert "vacuous" in evidence.reason
+
+
+async def test_reports_a_faulty_harness_as_an_error(verify: Verify) -> None:
+    broken = 'void harness(void) { CHECK(average(missing, 1), "claim"); }'
+    evidence = await verify("cbmc", ("moving_average.c", "average"), broken)
+    assert evidence.verdict is Verdict.ERROR
+    assert "missing" in evidence.log
