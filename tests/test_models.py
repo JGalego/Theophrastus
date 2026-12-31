@@ -6,6 +6,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from theophrastus.agent.answers import Plan
 from theophrastus.models import ModelError, create_model
 from theophrastus.settings import Settings
 
@@ -46,6 +47,18 @@ async def test_ollama_receives_the_context_size_and_the_answer_schema() -> None:
     assert answer == Size(metres=3)
     assert seen[0]["options"]["num_ctx"] == OLLAMA.model_context
     assert seen[0]["format"] == Size.model_json_schema()
+
+
+async def test_the_prompt_describes_the_fields_of_the_answer() -> None:
+    def reply(request: httpx.Request) -> httpx.Response:
+        prompt = json.loads(request.content)["messages"][0]["content"]
+        assert "- `understanding`: Two or three sentences on what the code does" in prompt
+        assert "  - `title`: At most eight words" in prompt
+        assert "One of: correctness" in prompt
+        plan = {"understanding": "Adds.", "properties": [], "questions": [], "exclusions": []}
+        return ollama(json.dumps(plan))
+
+    assert (await create_model(OLLAMA, client(reply)).answer("Plan", Plan)).understanding == "Adds."
 
 
 async def test_openai_compatible_servers_receive_the_key() -> None:

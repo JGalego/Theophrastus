@@ -2,6 +2,7 @@
 
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -35,7 +36,8 @@ class Model(ABC):
     async def answer[T: BaseModel](self, prompt: str, form: type[T]) -> T:
         """Returns an answer that fits `form`, giving the model one chance to correct itself."""
         schema = form.model_json_schema()
-        messages = [_user(prompt)]
+        outline = "\n".join(_outline(schema, schema.get("$defs", {})))
+        messages = [_user(f"{prompt}\n\n# Answer\n\nReply with a JSON object.\n\n{outline}")]
         problem = ""
         for _ in range(2):
             text = _REASONING.sub("", await self._chat(messages, schema)).strip()
@@ -131,6 +133,19 @@ class OpenAICompatible(Model):
 def create_model(settings: Settings, client: httpx.AsyncClient) -> Model:
     provider = Ollama if settings.model_provider == "ollama" else OpenAICompatible
     return provider(settings, client)
+
+
+def _outline(form: Json, definitions: Json, indent: str = "") -> Iterator[str]:
+    """Describes the fields of a form, because most servers use a schema only as a grammar."""
+    for name, field in form["properties"].items():
+        content = field.get("items", field)
+        nested = definitions.get(content.get("$ref", "").rpartition("/")[2], content)
+        parts = [field.get("description", ""), "List" if field.get("type") == "array" else ""]
+        if "enum" in nested:
+            parts.append(f"One of: {', '.join(nested['enum'])}")
+        yield f"{indent}- `{name}`: {'. '.join(filter(None, parts)) or nested['type']}"
+        if "properties" in nested:
+            yield from _outline(nested, definitions, f"{indent}  ")
 
 
 def _user(content: str) -> Message:
