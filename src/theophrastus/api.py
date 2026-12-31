@@ -167,6 +167,7 @@ async def start_run(
     sources, origin = None, ""
     if github:
         sources, origin = await fetch_github(github, request.app.state.client)
+        name = name or origin.removeprefix("https://github.com/").partition("@")[0]
     elif files:
         uploads = [(file.filename or "file", await file.read()) for file in files]
         sources, origin = collect(uploads), uploads[0][0] if len(uploads) == 1 else ""
@@ -305,8 +306,10 @@ def create_app(settings: Settings, service: Service | None = None) -> FastAPI:
         file = (_STATIC / path).resolve()
         if not file.is_relative_to(_STATIC) or not file.is_file():
             file = _STATIC / "index.html"
-        if path.startswith("api/") or not file.is_file():
+        if path.startswith("api/"):
             raise NotFoundError("Nothing exists at this address.")
+        if not file.is_file():
+            raise NotFoundError("The web application is missing. Install npm and then reinstall.")
         return FileResponse(file)
 
     return app

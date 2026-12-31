@@ -1,4 +1,6 @@
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { c, cpp } from "@codemirror/legacy-modes/mode/clike";
+import { rust } from "@codemirror/legacy-modes/mode/rust";
 import { verilog } from "@codemirror/legacy-modes/mode/verilog";
 import { Compartment } from "@codemirror/state";
 import { Decoration, lineNumbers } from "@codemirror/view";
@@ -11,18 +13,23 @@ const COLOURS = HighlightStyle.define([
   { tag: tags.comment, color: "var(--muted)" },
   { tag: tags.number, color: "var(--number)" },
 ]);
+const LANGUAGES = { c, cpp, rust, verilog };
 const MARKED = Decoration.line({ class: "marked" });
+
+export type Language = keyof typeof LANGUAGES;
 
 interface Props {
   label: string;
   value: string;
+  /** Left out if there are no colours for the text. */
+  language?: Language;
   /** Left out if the text is only shown. */
   onChange?: (value: string) => void;
   /** The line to draw attention to. */
   line?: number;
 }
 
-export function Editor({ label, value, onChange, line }: Props) {
+export function Editor({ label, value, language, onChange, line }: Props) {
   const editable = onChange !== undefined;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
@@ -39,7 +46,7 @@ export function Editor({ label, value, onChange, line }: Props) {
       extensions: [
         minimalSetup,
         lineNumbers(),
-        StreamLanguage.define(verilog),
+        language ? StreamLanguage.define<unknown>(LANGUAGES[language]) : [],
         syntaxHighlighting(COLOURS),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.editable.of(editable),
@@ -51,7 +58,7 @@ export function Editor({ label, value, onChange, line }: Props) {
     });
     view.current = editor;
     return () => editor.destroy();
-  }, [label, editable]);
+  }, [label, language, editable]);
 
   useEffect(() => {
     const editor = view.current;

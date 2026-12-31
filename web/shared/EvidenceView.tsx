@@ -1,5 +1,6 @@
 import { type Scene, Trace } from "./Trace";
-import type { Evidence } from "./types";
+import type { Counterexample, Evidence } from "./types";
+import { Values } from "./Values";
 import { VerdictLabel } from "./VerdictLabel";
 
 interface Props {
@@ -14,7 +15,7 @@ export function EvidenceView({ evidence, scene }: Props) {
       <p className="outcome">
         <VerdictLabel verdict={evidence.verdict} /> <Prose text={evidence.reason} />
       </p>
-      {counterexample && <Trace steps={counterexample.steps} scene={scene} />}
+      {counterexample && <Violation counterexample={counterexample} scene={scene} />}
       {assumptions.length > 0 && (
         <>
           <h3>This depends on</h3>
@@ -42,6 +43,17 @@ export function EvidenceView({ evidence, scene }: Props) {
       )}
       <Record evidence={evidence} />
     </div>
+  );
+}
+
+function Violation({ counterexample, scene }: { counterexample: Counterexample; scene?: Scene }) {
+  const { steps, replayed } = counterexample;
+  const clocked = steps.every(({ label }) => label.startsWith("Cycle "));
+  return (
+    <>
+      {clocked ? <Trace steps={steps} scene={scene} /> : <Values steps={steps} />}
+      {replayed && <p>Running it with these values had the same result.</p>}
+    </>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import type { MarkdownInstance } from "astro";
 import {
+  AppWindow,
   Bot,
   Braces,
   Bug,
@@ -73,6 +74,7 @@ export const sections: Section[] = [
     reports: FileCheck,
   }),
   await section("Ways to use it", {
+    "web-app": AppWindow,
     "command-line": Terminal,
     "coding-agents": Bot,
     ci: Repeat,

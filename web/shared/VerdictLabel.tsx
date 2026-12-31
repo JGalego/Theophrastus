@@ -1,6 +1,6 @@
 import type { Verdict } from "./types";
 
-const LABELS: Record<Verdict, string> = {
+export const LABELS: Record<Verdict, string> = {
   proven: "🟢 PROVEN",
   bounded_pass: "🔵 BOUNDED PASS",
   counterexample: "🔴 COUNTEREXAMPLE",

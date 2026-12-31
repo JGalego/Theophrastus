@@ -19,6 +19,7 @@ from theophrastus.engines import create_engines
 from theophrastus.sandbox import Sandbox
 from theophrastus.service import Service
 from theophrastus.settings import Settings
+from theophrastus.sources import SourceTree
 from theophrastus.store import Store
 
 pytestmark = pytest.mark.anyio
@@ -133,6 +134,32 @@ async def test_renames_and_deletes_a_project(tmp_path: Path) -> None:
         assert (await client.delete(address)).status_code == 204
         assert (await client.get("/api/projects")).json() == []
         assert (await client.get(f"/api/runs/{run['id']}")).status_code == 404
+
+
+async def test_names_a_project_after_its_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fetch(url: str, _: httpx.AsyncClient) -> tuple[SourceTree, str]:
+        return SourceTree({"main.c": "int main(void) { return 0; }"}), f"{url}@abc1234"
+
+    monkeypatch.setattr("theophrastus.api.fetch_github", fetch)
+    async with serve(tmp_path, ScriptedModel([])) as client:
+        form = {"objective": "Any", "github": "https://github.com/owner/name"}
+        await finished(client, (await client.post("/api/runs", data=form)).json()["id"])
+        assert (await client.get("/api/projects")).json()[0]["name"] == "owner/name"
+
+
+async def test_serves_the_interface_at_every_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("theophrastus.api._STATIC", tmp_path)
+    async with serve(tmp_path / "data", ScriptedModel([])) as client:
+        reply = await client.get("/projects")
+        assert reply.status_code == 404
+        assert "npm" in reply.json()["detail"]
+        (tmp_path / "index.html").write_text("The interface")
+        assert (await client.get("/projects")).text == "The interface"
+        assert (await client.get("/api/missing")).status_code == 404
 
 
 @pytest.mark.parametrize(

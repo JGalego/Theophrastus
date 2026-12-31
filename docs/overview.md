@@ -32,12 +32,14 @@ A verdict covers the property as it was specified, under the assumptions listed 
 
 | From | How |
 | --- | --- |
+| Your browser | [Web application](web-app.md) |
 | Your terminal | [Command line](command-line.md) |
 | Your coding agent | [Coding agents](coding-agents.md) |
 | Your pipeline | [Verify in CI](ci.md) |
 | Your own programs | [REST API](api.md) |
-| Your browser | [Playground](https://jgalego.github.io/Theophrastus/playground/) |
 
 ## Next steps
+
+To see an engine at work without installing anything, open the [playground](https://jgalego.github.io/Theophrastus/playground/).
 
 [Install Theophrastus](installation.md), then read the guide for your language: [C and C++](c-and-cpp.md), [Rust](rust.md), [Verilog](verilog.md) or [Lean](lean.md).

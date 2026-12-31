@@ -1,14 +1,30 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
-  "files": { "includes": ["**", "!**/dist", "!**/.astro", "!**/.cache", "!**/public/python"] },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "linter": { "rules": { "preset": "recommended" } },
+  "files": {
+    "includes": ["**", "!**/dist", "!**/.astro", "!**/.cache", "!**/public/python"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended"
+    },
+    "domains": {
+      "playwright": "recommended",
+      "react": "recommended"
+    }
+  },
   "overrides": [
     {
       "includes": ["**/*.astro"],
       "linter": {
         "rules": {
-          "correctness": { "noUnusedImports": "off", "noUnusedVariables": "off" }
+          "correctness": {
+            "noUnusedImports": "off",
+            "noUnusedVariables": "off"
+          }
         }
       }
     }

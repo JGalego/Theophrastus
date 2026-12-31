@@ -51,16 +51,26 @@ export interface Property {
   id: string;
   title: string;
   statement: string;
+  target: { path: string; symbol: string };
+  origin: "requested" | "added" | "existing" | "narrowed";
+  basis: { quote: string; source: string };
   status: "pending" | "running" | "done";
   verdict: Verdict | null;
   attempts: Attempt[];
+  added_restrictions: Assumption[];
   fix: { explanation: string; patch: string; evidence: Evidence } | null;
 }
 
+export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
 export interface Run {
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  id: string;
+  project_id: string;
+  objective: string;
+  model: string;
+  status: RunStatus;
   understanding: string;
-  questions: { question: string; assumption: string }[];
+  questions: { question: string; assumption: string; answer: string }[];
   exclusions: { subject: string; reason: string }[];
   properties: Property[];
   error: string;

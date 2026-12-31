@@ -153,6 +153,7 @@ function Challenge({ example }: { example: Example }) {
           <div className="title">Design</div>
           <Editor
             label="Design"
+            language="verilog"
             value={design}
             onChange={edit(setDesign)}
             line={violation?.path === "design.v" ? violation.line : undefined}
@@ -181,6 +182,7 @@ function Challenge({ example }: { example: Example }) {
             ) : (
               <Editor
                 label="Specification"
+                language="verilog"
                 value={specification}
                 onChange={edit(setSpecification)}
                 line={violation?.path === "specification" ? violation.line : undefined}

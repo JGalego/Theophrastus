@@ -3,33 +3,21 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "workspaces": [
+    "app",
+    "site"
+  ],
   "scripts": {
     "assemble": "uv run --script site/assemble.py",
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev --root site",
+    "dev:app": "vite app",
     "build": "tsc && ASTRO_TELEMETRY_DISABLED=1 astro build --root site",
+    "build:app": "tsc && vite build app",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview --root site",
     "check": "biome ci .",
     "format": "biome check --write .",
-    "test": "playwright test --config site"
-  },
-  "dependencies": {
-    "@astrojs/react": "^7.1.11",
-    "@codemirror/language": "^6.13.1",
-    "@codemirror/legacy-modes": "^6.5.5",
-    "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.5",
-    "@fontsource-variable/ibm-plex-sans": "^6.0.2",
-    "@fontsource/ibm-plex-mono": "^6.0.2",
-    "@lezer/highlight": "^1.2.0",
-    "@wllama/wllama": "^4.1.0",
-    "@yowasp/yosys": "^0.71.188-dev.1267",
-    "astro": "^7.5.5",
-    "codemirror": "^6.0.2",
-    "comlink": "^4.4.2",
-    "lucide-react": "^1.98.0",
-    "pyodide": "^314.0.8",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "test": "playwright test --config site",
+    "test:app": "playwright test --config app"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
@@ -37,7 +25,6 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "simple-icons": "^16.42.0",
     "typescript": "^7.1.2"
   }
 }
