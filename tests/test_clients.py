@@ -134,7 +134,7 @@ def test_check(
     monkeypatch.chdir(tmp_path)
     folder = Path("project", "src")
     folder.mkdir(parents=True)
-    (folder / "average.c").write_text(Path(SOURCE).read_text())
+    (folder / "average.c").write_text(Path(SOURCE).read_text(encoding="utf-8"))
     (folder / "average.spec.c").write_text(AVERAGE)
     arguments = ["check", "--project", "project", "cbmc", "project/src/average.c", "average"]
     assert local(*arguments, "project/src/average.spec.c") == cli.UNSATISFIED
@@ -162,9 +162,9 @@ def test_continuous_integration(
     )
     monkeypatch.chdir(tmp_path)
     assert local("ci", "--junit", "junit.xml") == cli.SUCCESS
-    assert "PROVEN" in Path("junit.xml").read_text()
+    assert "PROVEN" in Path("junit.xml").read_text(encoding="utf-8")
 
     (tmp_path / "average.c").write_text(source)
     assert local("ci", "--junit", "junit.xml") == cli.UNSATISFIED
     assert "Expected 🟢 PROVEN." in capsys.readouterr().out
-    assert "<failure" in Path("junit.xml").read_text()
+    assert "<failure" in Path("junit.xml").read_text(encoding="utf-8")

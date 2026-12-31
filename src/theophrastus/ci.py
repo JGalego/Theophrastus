@@ -45,7 +45,7 @@ class Manifest(BaseModel):
 
 def load(path: Path) -> Manifest:
     try:
-        return Manifest.model_validate(tomllib.loads(path.read_text()))
+        return Manifest.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
     except (OSError, tomllib.TOMLDecodeError, ValidationError) as error:
         raise ManifestError(f"{path} cannot be used. {error}") from error
 
@@ -94,7 +94,9 @@ async def _check(
     if entry.engine not in engines:
         raise ManifestError(f"There is no engine named {entry.engine}.")
     try:
-        text = (root / entry.specification).read_text() if entry.specification else ""
+        text = (
+            (root / entry.specification).read_text(encoding="utf-8") if entry.specification else ""
+        )
     except OSError as error:
         raise ManifestError(f"The specification of {entry.title} is missing. {error}") from error
     target = Target(path=entry.file, symbol=entry.symbol)

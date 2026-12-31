@@ -36,6 +36,8 @@ _ISOLATION = (
     "--tmpfs=/tmp:rw,exec,nosuid,nodev,mode=1777,size=2g",
     "--env=HOME=/tmp",
 )
+# Some engines only exist for x86-64. Docker emulates it on other processors.
+_PLATFORM = "--platform=linux/amd64"
 _MAX_OUTPUT = 256 * 1024 * 1024
 _STARTUP_ALLOWANCE = 60
 
@@ -76,7 +78,7 @@ class Sandbox:
     ) -> Execution:
         """Runs `script` in a directory holding `files`, for at most `seconds`."""
         name = f"theophrastus-{uuid4().hex[:12]}"
-        arguments = [*_ISOLATION, *self._limits, f"--name={name}", image]
+        arguments = [_PLATFORM, *_ISOLATION, *self._limits, f"--name={name}", image]
         entrypoint = ["sh", "-c", _ENTRYPOINT, "sh", str(seconds), script]
         async with self._slots:
             started = time.monotonic()
@@ -104,7 +106,7 @@ class Sandbox:
         return output.strip() if status == 0 else ""
 
     async def build(self, image: str, context: Path) -> None:
-        status, output = await _docker("build", "--tag", image, str(context))
+        status, output = await _docker("build", _PLATFORM, "--tag", image, str(context))
         if status:
             raise SandboxError(output)
 

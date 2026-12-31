@@ -60,7 +60,7 @@ class Engine(ABC):
 
     @cached_property
     def guide(self) -> str:
-        return (self.directory / "guide.md").read_text()
+        return (self.directory / "guide.md").read_text(encoding="utf-8")
 
     @cached_property
     def image(self) -> str:

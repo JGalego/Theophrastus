@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import io
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -37,6 +38,9 @@ type Command = Callable[[Arguments], int]
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")  # Windows may not default to it.
     arguments = _parser().parse_args()
     try:
         sys.exit(arguments.command(arguments))
@@ -55,7 +59,7 @@ def _serve(arguments: Arguments) -> int:
 
 async def _verify(client: Client, arguments: Arguments) -> int:
     path: str = arguments.path
-    documents = {file.name: file.read_text() for file in arguments.document}
+    documents = {file.name: file.read_text(encoding="utf-8") for file in arguments.document}
     if path.startswith("https://"):
         run = await client.start(arguments.objective, github=path, documents=documents)
     else:
@@ -161,7 +165,7 @@ async def _check(arguments: Arguments) -> int:
         code=CodeMap(sources),
         target=Target(path=path_within(file, root), symbol=arguments.symbol),
         concern=Concern(arguments.concern),
-        specification=specification.read_text() if specification else "",
+        specification=specification.read_text(encoding="utf-8") if specification else "",
         timeout=settings.engine_timeout,
     )
     evidence = await engine.verify(task)
@@ -187,7 +191,9 @@ async def _ci(arguments: Arguments) -> int:
         if not met:
             print(f"    Expected {report.label(entry.expect)}.")
     if arguments.junit:
-        arguments.junit.write_text(report.junit(ci.as_run(results, manifest.parent)))
+        arguments.junit.write_text(
+            report.junit(ci.as_run(results, manifest.parent)), encoding="utf-8"
+        )
     return SUCCESS if satisfied else UNSATISFIED
 
 
