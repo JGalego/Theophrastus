@@ -54,6 +54,8 @@ Give Theophrastus a file, a directory or a GitHub repository and say in plain En
 
 You get a report with every assumption, limitation, tool version and command, and a bundle with everything needed to repeat the result.
 
+The [architecture](docs/architecture.md) shows how the parts fit together.
+
 ### The model proposes. The engine decides.
 
 Language models are good at guessing what code should do and bad at being certain about it. So the model never issues a verdict. It writes specifications, reads failures and suggests what to try next. Every verdict is computed from the output of a verification engine, and a run in which the engine checked nothing counts as an error, never as a pass.
