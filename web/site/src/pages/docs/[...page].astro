@@ -1,0 +1,69 @@
+---
+import "../../docs.css";
+import { ArrowRight, Check, Copy } from "lucide-react";
+import { type Doc, docs, sections } from "../../docs";
+import Page from "../../layouts/Page.astro";
+import { url } from "../../links";
+
+export function getStaticPaths() {
+  return docs.map((doc, index) => ({
+    params: { page: doc.path.slice("docs/".length, -1) || undefined },
+    props: { doc, next: docs[index + 1] },
+  }));
+}
+
+interface Props {
+  doc: Doc;
+  next?: Doc;
+}
+
+const { doc, next } = Astro.props;
+---
+
+<Page title={`${doc.title} · Theophrastus`} description={doc.summary} markdown={`docs/${doc.name}.md`}>
+  <div class="docs">
+    <nav class="contents" aria-label="Documentation">
+      {
+        sections.map((section) => (
+          <div>
+            <h2>{section.title}</h2>
+            {section.docs.map(({ title, path, icon: Icon }) => (
+              <a href={url(path)} aria-current={path === doc.path ? "page" : undefined}>
+                <Icon />
+                {title}
+              </a>
+            ))}
+          </div>
+        ))
+      }
+    </nav>
+    <div class="prose">
+      <Fragment set:html={doc.html} />
+      {
+        next && (
+          <a class="next" href={url(next.path)}>
+            {next.title}
+            <ArrowRight />
+          </a>
+        )
+      }
+    </div>
+  </div>
+  <template id="copy">
+    <button type="button" class="icon" aria-label="Copy"><Copy /><Check /></button>
+  </template>
+</Page>
+
+<script>
+  import "../../copy";
+
+  const template = document.querySelector<HTMLTemplateElement>("#copy");
+  for (const pre of document.querySelectorAll<HTMLElement>(".prose pre")) {
+    const button = template?.content.cloneNode(true).firstElementChild as HTMLButtonElement;
+    button.dataset.copy = pre.textContent?.trimEnd();
+    const snippet = document.createElement("div");
+    snippet.className = "snippet";
+    pre.replaceWith(snippet);
+    snippet.append(pre, button);
+  }
+</script>

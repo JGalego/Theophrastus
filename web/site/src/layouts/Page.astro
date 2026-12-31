@@ -3,7 +3,7 @@ import "@fontsource-variable/ibm-plex-sans";
 import "@fontsource/ibm-plex-mono";
 import "../../../shared/theme.css";
 import "../site.css";
-import { FlaskConical } from "lucide-react";
+import { BookOpen, FlaskConical } from "lucide-react";
 import { siGithub } from "simple-icons";
 import mark from "../../public/mark.svg?raw";
 import { REPOSITORY, url } from "../links";
@@ -11,10 +11,13 @@ import { REPOSITORY, url } from "../links";
 interface Props {
   title: string;
   description: string;
+  /** Where the same page can be read as Markdown. */
+  markdown?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, markdown } = Astro.props;
 const playground = url("playground/");
+const documentation = url("docs/");
 ---
 
 <!doctype html>
@@ -28,17 +31,21 @@ const playground = url("playground/");
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    {markdown && <link rel="alternate" type="text/markdown" href={url(markdown)} />}
     <link rel="icon" type="image/svg+xml" href={url("mark.svg")} />
   </head>
   <body>
     <header>
-      <a class="home" href={url("")}>
+      <a class="home" href={url("")} aria-label="Theophrastus">
         <span class="portrait" aria-hidden="true" set:html={mark} />
-        Theophrastus
+        <span class="name">Theophrastus</span>
       </a>
       <nav>
         <a href={playground} aria-current={Astro.url.pathname === playground ? "page" : undefined}>
           <FlaskConical />Playground
+        </a>
+        <a href={documentation} aria-current={Astro.url.pathname.startsWith(documentation) ? "page" : undefined}>
+          <BookOpen />Docs
         </a>
         <a href={REPOSITORY} aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg><span class="label">GitHub</span></a>
       </nav>

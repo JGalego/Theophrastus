@@ -21,11 +21,5 @@ interface Props {
 </ul>
 
 <script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
-    button.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(button.dataset.copy ?? "");
-      button.setAttribute("aria-label", "Copied");
-      setTimeout(() => button.setAttribute("aria-label", "Copy"), 2000);
-    });
-  }
+  import "./copy";
 </script>

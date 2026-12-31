@@ -1,0 +1,179 @@
+.docs {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 44rem);
+  gap: 5rem;
+  margin: 2.5rem 0 5rem;
+}
+
+.contents {
+  position: sticky;
+  top: 2rem;
+  display: grid;
+  align-self: start;
+  gap: 1.75rem;
+}
+
+.contents div {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.contents h2 {
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.contents a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.contents a:hover,
+.contents [aria-current] {
+  color: var(--accent);
+}
+
+.next {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 0.4rem;
+  margin-top: 2rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.next svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.prose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+
+.prose h1 {
+  font-size: 2rem;
+}
+
+.prose h2,
+.prose h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.prose h2 {
+  margin-top: 1.75rem;
+  font-size: 1.375rem;
+}
+
+.prose :is(h2, h3) svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.prose h3 {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.prose ul {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.25rem;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.prose th,
+.prose td {
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.prose td:first-child code {
+  white-space: nowrap;
+}
+
+.snippet {
+  display: flex;
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.snippet pre {
+  flex: 1;
+  border: 0;
+}
+
+.snippet .icon {
+  margin: 0.35rem;
+}
+
+.prose th:first-child {
+  width: 13rem;
+}
+
+@media (max-width: 52rem) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contents {
+    position: static;
+    order: 1;
+  }
+  .prose th:first-child {
+    width: 40%;
+  }
+
+  .prose td:first-child code {
+    white-space: normal;
+  }
+
+  /* A table with a third column is a list of names, each with its default and its meaning. */
+  .prose table:has(th:nth-child(3)) {
+    & thead {
+      display: none;
+    }
+
+    & td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+
+    & td:first-child {
+      padding-top: 0.75rem;
+    }
+
+    & td:nth-child(2):not(:empty)::before {
+      content: "Default ";
+    }
+
+    & td:last-child {
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+  }
+}

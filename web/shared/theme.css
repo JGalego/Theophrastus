@@ -12,6 +12,17 @@
   --selected: light-dark(#e4ede2, #26332b);
   --danger: light-dark(#b3261e, #f2a097);
   --mono: "IBM Plex Mono", monospace;
+  --astro-code-foreground: var(--ink);
+  --astro-code-background: var(--surface);
+  --astro-code-token-comment: var(--muted);
+  --astro-code-token-constant: var(--number);
+  --astro-code-token-function: var(--ink);
+  --astro-code-token-keyword: var(--accent);
+  --astro-code-token-link: var(--ink);
+  --astro-code-token-parameter: var(--ink);
+  --astro-code-token-punctuation: var(--ink);
+  --astro-code-token-string: var(--ink);
+  --astro-code-token-string-expression: var(--ink);
   font:
     400 1rem / 1.55 "IBM Plex Sans Variable",
     system-ui,

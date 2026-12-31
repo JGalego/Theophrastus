@@ -19,6 +19,41 @@ test("copies a command", async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("uv tool install");
 });
 
+test("illustrates the documentation and copies its code", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("docs/objectives/");
+  await expect(page.locator(".prose h2:not(:has(svg))")).toHaveCount(0);
+  await page.getByRole("button", { name: "Copy" }).last().click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^theophrastus answer .*\ntheophrastus continue .*"$/);
+});
+
+test("has no broken links", async ({ page }) => {
+  await page.goto("./");
+  const home = page.url();
+  const published = "https://jgalego.github.io/Theophrastus/";
+  const index = await (await page.request.get("llms.txt")).text();
+  expect(index).toMatch(/^# Theophrastus\n\n> /);
+  const waiting = [home, ...(index.match(/https:[^)]+/g) ?? [])];
+  const seen = new Set<string>();
+  for (const found of waiting) {
+    const [address = "", anchor] = found.replace(published, home).split("#");
+    if (!address.startsWith(home) || seen.has(found)) continue;
+    seen.add(found);
+    const reply = await page.request.get(address);
+    expect(reply.ok(), found).toBe(true);
+    if (!reply.headers()["content-type"]?.startsWith("text/html")) continue;
+    const html = await reply.text();
+    // The playground uses the anchor to choose an example.
+    if (anchor && !address.includes("playground")) expect(html, found).toContain(`id="${anchor}"`);
+    for (const [, link = ""] of html.matchAll(/<a [^>]*?href="([^"]+)"/g)) {
+      waiting.push(new URL(link, address).href);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(30);
+});
+
 test("lets the visitor look for a counterexample", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("link", { name: "Try it" }).click();
@@ -79,7 +114,7 @@ test("can be stopped", async ({ page }) => {
 });
 
 test("fits the screen", async ({ page }) => {
-  for (const path of ["./", "playground/"]) {
+  for (const path of ["./", "playground/", "docs/objectives/", "docs/configuration/"]) {
     await page.goto(path);
     const excess = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(excess).toBeLessThanOrEqual(0);

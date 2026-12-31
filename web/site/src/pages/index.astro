@@ -5,17 +5,14 @@ import moving from "../../../../docs/architecture-animated.svg?url";
 import logo from "../../../../docs/logo.svg?raw";
 import Commands from "../Commands.astro";
 import Page from "../layouts/Page.astro";
-import { REPOSITORY, url } from "../links";
-
-const description =
-  "Theophrastus works out what your code should always do. It then searches for a proof or for the input that breaks it.";
+import { SUMMARY, url } from "../links";
 ---
 
-<Page title="Theophrastus" description={description}>
+<Page title="Theophrastus" description={SUMMARY}>
   <section class="hero">
     <div>
       <h1><span>Don’t just test code.</span> <span>Prove what can be proven.</span></h1>
-      <p class="lede">{description}</p>
+      <p class="lede">{SUMMARY}</p>
       <p class="links">
         <a class="button" href={url("playground/")}><Play />Try it</a>
         <a class="button plain" href="#start"><Terminal />Get started</a>
@@ -65,6 +62,6 @@ const description =
         "claude mcp add theophrastus -- theophrastus mcp",
       ]}
     />
-    <p><a href={`${REPOSITORY}#quick-start`}>Read the quick start</a></p>
+    <p><a href={url("docs/")}>Read the documentation</a></p>
   </section>
 </Page>

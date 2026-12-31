@@ -6,6 +6,7 @@ export default defineConfig({
   base: "/Theophrastus",
   outDir: "../dist/site",
   integrations: [react()],
+  markdown: { shikiConfig: { theme: "css-variables" } },
   devToolbar: { enabled: false },
   vite: {
     worker: { format: "es" },
