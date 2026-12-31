@@ -48,7 +48,7 @@ Give Theophrastus a file, a directory or a GitHub repository and say in plain En
 ![Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.](docs/architecture.svg)
 
 1. **Ask.** Send code, an objective and any requirements from the command line, a coding agent or the REST API.
-2. **Read.** Theophrastus parses the code and maps its functions and modules. No model is involved.
+2. **Read.** [Tree-sitter](https://tree-sitter.github.io) parses the code, and Theophrastus maps its functions and modules. No model is involved.
 3. **Propose.** The model states properties, each with the sentence in your documents or code that supports it, and writes a specification for each. If your intent is unclear, Theophrastus tells you what it assumed and asks. An audit rejects any specification that would change the code.
 4. **Run.** The engine that suits the code checks the specification in a container without network access.
 5. **Decide.** The verdict is computed from the engine's output. A counterexample is replayed against the compiled code or the simulated design where that is possible.
