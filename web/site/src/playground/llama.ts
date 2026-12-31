@@ -6,10 +6,12 @@ import type { LocalModel } from "./models";
 
 const CONTEXT = 8192;
 const LONGEST_ANSWER = 800;
+/** Small enough to tell several times how much of a prompt the model has read. */
+const BATCH = 128;
 
 let current: { model: LocalModel; runtime: Wllama } | undefined;
 
-/** How many bytes of a model have arrived. */
+/** How many bytes of a model have arrived or how many tokens of a prompt have been read. */
 export interface Progress {
   loaded: number;
   total: number;
@@ -23,11 +25,12 @@ export async function downloaded(): Promise<string[]> {
     .map(({ metadata }) => metadata.originalURL);
 }
 
-/** Loads a model, which the browser downloads once. `onText` receives what the model writes. */
+/** Loads a model, which the browser downloads once. `onRead` and `onText` follow its work. */
 export async function loadModel(
   model: LocalModel,
   signal: AbortSignal,
   onProgress: (progress: Progress) => void,
+  onRead: (progress: Progress) => void,
   onText: (text: string) => void,
 ): Promise<(request: string) => Promise<string>> {
   if (current?.model !== model) {
@@ -36,6 +39,7 @@ export async function loadModel(
     const runtime = new Wllama({ default: wasm }, { suppressNativeLog: true });
     await runtime.loadModelFromHF(model, {
       n_ctx: CONTEXT,
+      n_batch: BATCH,
       signal,
       progressCallback: onProgress,
     });
@@ -49,11 +53,17 @@ export async function loadModel(
     const stream = await runtime.createChatCompletion({
       ...parameters,
       stream: true,
+      return_progress: true,
       max_tokens: LONGEST_ANSWER,
       chat_template_kwargs: { enable_thinking: false },
       abortSignal: signal,
     });
-    for await (const { choices } of stream) {
+    for await (const { choices, prompt_progress } of stream) {
+      if (prompt_progress) {
+        const { processed, cache, total } = prompt_progress;
+        onRead({ loaded: processed - cache, total: total - cache });
+        continue;
+      }
       content += choices[0]?.delta.content ?? "";
       finish_reason = choices[0]?.finish_reason;
       onText(content);

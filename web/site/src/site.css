@@ -525,6 +525,10 @@ progress {
   overflow: auto;
 }
 
+.draft progress {
+  flex: none;
+}
+
 .draft pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

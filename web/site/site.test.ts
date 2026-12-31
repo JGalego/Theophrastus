@@ -313,7 +313,9 @@ always @(posedge clk) begin
 end\`;
 const DIAGNOSIS = { explanation: "It ignores full.", cause: "defect_in_code", advice: "" };
 export const downloaded = async () => [];
-export const loadModel = async (model, signal, onProgress, onText) => async (request) => {
+export const loadModel = async (model, signal, onProgress, onRead, onText) => async (request) => {
+  onRead({ loaded: 1, total: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
   const wantsForm = JSON.parse(request).response_format;
   const content = wantsForm ? JSON.stringify(DIAGNOSIS) : "\`\`\`\\n" + SPECIFICATION + "\\n\`\`\`";
   onText(content);
@@ -331,8 +333,10 @@ test("shows what the model and the engine do", async ({ page, context }) => {
   await page.getByRole("button", { name: "Investigate" }).click();
   const journal = page.getByRole("list", { name: "Journal" });
   await expect(journal.getByText("Writing a Yosys specification")).toBeVisible();
+  await expect(journal.getByRole("progressbar", { name: "Read" })).toBeVisible();
   await expect(journal.getByRole("textbox", { name: "Draft" })).toContainText("level <= 8");
   await expect(journal.getByText("🔴")).toBeVisible();
+  await expect(journal.getByText("Explaining the counterexample.")).toBeVisible();
   await expect(journal.getByText("It ignores full.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Investigate" })).toBeVisible();
   await expect(journal).toHaveCount(0);

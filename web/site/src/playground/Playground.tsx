@@ -69,6 +69,8 @@ function Challenge({ example, model, onChooseModel }: Props) {
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState<Progress>();
   const [journal, setJournal] = useState<Entry[]>([]);
+  /** How much of its instructions the model has read. */
+  const [reading, setReading] = useState<Progress>();
   /** What the model is writing. */
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
@@ -104,6 +106,7 @@ function Challenge({ example, model, onChooseModel }: Props) {
     setProblem("");
     setProgress(undefined);
     setJournal([]);
+    setReading(undefined);
     setDraft("");
     setStale(false);
   }
@@ -157,12 +160,13 @@ function Challenge({ example, model, onChooseModel }: Props) {
         setProgress(update);
         setStatus(update.loaded < update.total ? "Downloading the model" : "Loading the model");
       };
-      const chat = await loadModel(model, signal, arrive, setDraft);
+      const chat = await loadModel(model, signal, arrive, setReading, setDraft);
       const report = (message: string, update: Run) => {
         if (signal.aborted) return;
         // The last report can arrive after the investigation has returned.
         setStatus(update.status === "running" ? "Investigating" : "");
         setJournal((entries) => record(entries, message, update));
+        setReading(undefined);
         setDraft("");
         setRun(update);
       };
@@ -284,7 +288,9 @@ function Challenge({ example, model, onChooseModel }: Props) {
             </p>
           )}
           {byModel && status && !run && <Download progress={progress} />}
-          {status && run && <Journal entries={journal} draft={draft} language={language} />}
+          {status && run && (
+            <Journal entries={journal} reading={reading} draft={draft} language={language} />
+          )}
           <div className={stale ? "stale" : ""} aria-live="polite">
             {problem && <p>{problem}</p>}
             {evidence && (

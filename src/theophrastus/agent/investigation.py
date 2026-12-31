@@ -349,6 +349,7 @@ class Investigation:
 
     async def _review(self, item: Property, attempt: Attempt) -> str:
         """Asks whether a pass answers the question. An objection can only weaken the result."""
+        self._report("Reviewing the specification.", item.id)
         review = await self._model.answer(
             prompts.REVIEW.format(
                 statement=item.statement,
@@ -365,6 +366,7 @@ class Investigation:
         return review.problem
 
     async def _diagnose(self, item: Property, attempt: Attempt) -> Diagnosis:
+        self._report("Explaining the counterexample.", item.id)
         diagnosis = await self._model.answer(
             prompts.DIAGNOSE.format(
                 statement=item.statement,
