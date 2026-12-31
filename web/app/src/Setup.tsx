@@ -51,7 +51,9 @@ export function Setup() {
         <Command text="claude mcp add theophrastus -- theophrastus mcp" />
         <Command text="codex mcp add theophrastus -- theophrastus mcp" />
       </section>
-      <p className="muted">Theophrastus {health.version}</p>
+      <p className="muted">
+        Theophrastus {health.version} · <a href="/licences.txt">Licences</a>
+      </p>
     </>
   );
 }

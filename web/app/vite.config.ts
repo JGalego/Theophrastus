@@ -6,5 +6,10 @@ export default defineConfig({
   publicDir: false,
   plugins: [react()],
   server: { proxy: { "/api": "http://127.0.0.1:8080" } },
-  build: { outDir: "../../src/theophrastus/static", emptyOutDir: true, target: "es2024" },
+  build: {
+    outDir: "../../src/theophrastus/static",
+    emptyOutDir: true,
+    target: "es2024",
+    license: { fileName: "licences.txt" },
+  },
 });
