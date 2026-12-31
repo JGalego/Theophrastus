@@ -1,5 +1,7 @@
 import fifo from "../../../../examples/verilog/fifo_level.v?raw";
 import type { Scene } from "../../../shared/Trace";
+import averageSpecification from "./examples/average.spec.v?raw";
+import average from "./examples/average.v?raw";
 import searchSpecification from "./examples/binary_search.spec.v?raw";
 import search from "./examples/binary_search.v?raw";
 import fifoSpecification from "./examples/fifo_level.spec.v?raw";
@@ -33,13 +35,32 @@ const join = (...pictures: (string | false)[]) => pictures.filter(Boolean).join(
 
 export const EXAMPLES: [Example, ...Example[]] = [
   {
+    name: "Average",
+    module: "average",
+    question: "Can you break it? Find two numbers whose average does not lie between them.",
+    design: average,
+    specification: averageSpecification,
+    objective: "Show that the average of two numbers lies between them.",
+    violated: "The sum does not fit into eight bits. Can you fix it?",
+    proven: "Now nobody can break it.",
+    correction: [
+      "assign result = (first + second) >> 1;",
+      "wire [8:0] sum = first + second;\n    assign result = sum >> 1;",
+    ],
+    scene: ({ first, second, result }) => [
+      ["First", first ?? NOTHING],
+      ["Second", second ?? NOTHING],
+      ["Average", result ?? NOTHING],
+    ],
+  },
+  {
     name: "Vending machine",
     module: "vending_machine",
     question: "Can you get a free drink?",
     design: vending,
     specification: vendingSpecification,
     objective: "Show that nobody gets a drink and a refund at once.",
-    violated: "A free drink. Now fix the machine and check it again.",
+    violated: "A free drink! Can you fix it?",
     proven: "No more free drinks.",
     correction: ["            if (refund)", "            else if (refund)"],
     scene: ({ coin, buy, refund, credit, drink, returned }) => [
@@ -55,8 +76,8 @@ export const EXAMPLES: [Example, ...Example[]] = [
     design: search,
     specification: searchSpecification,
     objective: "Show that middle always lies between low and high.",
-    violated: "Java had this bug for years. Now fix the search and check it again.",
-    proven: "It took Java nine years.",
+    violated: "Java had this bug for nine years. Can you fix it?",
+    proven: "Quicker than Java.",
     correction: ["(low + high) >> 1", "low + ((high - low) >> 1)"],
     scene: ({ low, middle, high }) => {
       const within = (index: number) => Number(low) <= index && index <= Number(high);
@@ -74,7 +95,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
     design: lights,
     specification: lightsSpecification,
     objective: "Show that both roads never have green at once.",
-    violated: "That is a crash. Now fix the lights and check them again.",
+    violated: "That is a crash. Can you fix it?",
     proven: "Everyone gets home.",
     correction: [
       "main_green <= 1;\n        end else begin",
@@ -92,8 +113,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
     design: river,
     specification: riverSpecification,
     objective: "Show that the wolf, the goat and the cabbage never all get across.",
-    violated:
-      "The specification claims it is impossible. The engine disagrees and rows them across.",
+    violated: "We claimed it was impossible. The engine found the way.",
     scene: ({ farmer, wolf, goat, cabbage }) => {
       const on = (bank: string) =>
         join(
@@ -115,7 +135,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
     design: fifo,
     specification: fifoSpecification,
     objective: "Show that the level never goes past eight.",
-    violated: "An entry is lost. Now fix the counter and check it again.",
+    violated: "That entry is lost. Can you fix it?",
     proven: "Every entry has a place.",
     correction: ["write && !(read", "write && !full && !(read"],
     scene: ({ write, read, level }) => [

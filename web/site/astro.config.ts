@@ -9,7 +9,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   vite: {
     worker: { format: "es" },
-    build: { target: "es2024", chunkSizeWarningLimit: 1000 },
+    build: { target: "es2024", chunkSizeWarningLimit: 1000, license: { fileName: "licences.md" } },
     // These find their WebAssembly next to their own code, which bundling in development breaks.
     optimizeDeps: { exclude: ["@yowasp/yosys", "pyodide", "@wllama/wllama"] },
   },

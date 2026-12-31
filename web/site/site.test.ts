@@ -1,51 +1,87 @@
-/** Uses the built page like a visitor does. Every check runs the real engine. */
+/** Uses the built site like a visitor does. Every check in the playground runs the real engine. */
 
 import { expect, type Page, test } from "@playwright/test";
 
-const MISSING = "write && !(read";
-
-test.beforeEach(async ({ page }) => {
-  await page.goto("./");
-});
+const check = (page: Page) => page.getByRole("button", { name: "Check" }).click();
 
 async function replace(page: Page, label: string, from: string, to: string) {
   const editor = page.getByRole("textbox", { name: label });
-  const text = await editor.evaluate((element) =>
-    Array.from(element.querySelectorAll(".cm-line"), (line) => line.textContent).join("\n"),
-  );
-  expect(text).toContain(from);
-  await editor.fill(text.replace(from, to));
+  await expect(editor).toContainText(from);
+  const lines = await editor.locator(".cm-line").allTextContents();
+  await editor.fill(lines.join("\n").replace(from, to));
 }
 
-test("finds the defect and proves the correction", async ({ page }) => {
-  await page.getByRole("button", { name: "Check" }).click();
+test("copies a command", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Copy" }).first().click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("uv tool install");
+});
+
+test("lets the visitor look for a counterexample", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("link", { name: "Try it" }).click();
+  await expect(page.getByText("Fine so far.")).toBeVisible();
+  await page.getByLabel("First number").fill("255");
+  await expect(page.getByText("You broke it!")).toBeVisible();
+});
+
+for (const [hash, violated, proven] of [
+  ["average", "The sum does not fit", "Now nobody can break it."],
+  ["vending-machine", "A free drink!", "No more free drinks."],
+  ["binary-search", "Java had this bug", "Quicker than Java."],
+  ["traffic-lights", "That is a crash.", "Everyone gets home."],
+  ["fifo-counter", "That entry is lost.", "Every entry has a place."],
+] as const) {
+  test(`breaks and proves the ${hash}`, async ({ page }) => {
+    await page.goto(`playground/#${hash}`);
+    await check(page);
+    await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
+    await expect(page.getByText(violated)).toBeVisible();
+    await expect(page.locator(".marked")).toContainText("assert");
+    await page.getByRole("button", { name: "Show me" }).click();
+    await expect(page.getByText("🟢 PROVEN")).toBeVisible();
+    await expect(page.getByText(proven)).toBeVisible();
+  });
+}
+
+test("finds the way across the river", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("playground/#river-crossing");
+  await check(page);
+  await expect(page.getByText("🧑‍🌾 🐺 🐐 🥬")).toBeVisible();
+});
+
+test("checks a correction by the visitor", async ({ page }) => {
+  await page.goto("playground/#fifo-counter");
+  await check(page);
   await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
-  await expect(page.getByRole("img", { name: "Waveform" })).toBeVisible();
-  await expect(page.locator(".marked")).toHaveText(/assert \(level <= 8\)/);
-
-  await replace(page, "Design", MISSING, "write && !full && !(read");
-  await expect(page.getByText("You changed something")).toBeVisible();
+  await replace(page, "Design", "write && !(read", "write && !full && !(read");
   await expect(page.locator(".marked")).toHaveCount(0);
-  await page.getByRole("button", { name: "Check" }).click();
-  await expect(page.getByText("🟢 PROVEN")).toBeVisible();
-  await expect(page.getByText("the design starts in reset", { exact: true })).toBeVisible();
-});
-
-test("proves the arbiter", async ({ page }) => {
-  await page.getByLabel("Example").selectOption("Arbiter");
-  await page.getByRole("button", { name: "Check" }).click();
+  await check(page);
   await expect(page.getByText("🟢 PROVEN")).toBeVisible();
 });
 
-test("explains why a specification is rejected", async ({ page }) => {
-  await replace(page, "Specification", "assert (level <= 8);", "");
-  await page.getByRole("button", { name: "Check" }).click();
+test("rejects a specification that checks nothing", async ({ page }) => {
+  await page.goto("playground/#fifo-counter");
+  await replace(page, "Specification", "assert (level <= 8);", "assume (write);");
+  await check(page);
   await expect(page.getByText("🟣 ERROR")).toBeVisible();
 });
 
 test("can be stopped", async ({ page }) => {
-  await page.getByRole("button", { name: "Check" }).click();
+  await page.goto("playground/");
+  await check(page);
   await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "Check" }).click();
+  await check(page);
   await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
+});
+
+test("fits the screen", async ({ page }) => {
+  for (const path of ["./", "playground/"]) {
+    await page.goto(path);
+    const excess = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(excess).toBeLessThanOrEqual(0);
+  }
 });

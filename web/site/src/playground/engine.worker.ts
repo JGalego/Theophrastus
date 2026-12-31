@@ -3,11 +3,12 @@
 import { expose, wrap } from "comlink";
 import { loadPyodide } from "pyodide";
 import type { Evidence, Run } from "../../../shared/types";
+import { url } from "../links";
 import type { Yosys } from "./yosys.worker";
 
 export type Chat = (request: string) => Promise<string>;
 
-const PYTHON = new URL(`${import.meta.env.BASE_URL}python/`, self.location.origin).href;
+const PYTHON = new URL(url("python/"), self.location.origin).href;
 const DESIGN = "design.v";
 
 let yosys = open();

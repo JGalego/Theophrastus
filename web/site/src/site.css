@@ -1,5 +1,5 @@
 body {
-  max-width: 72rem;
+  max-width: 76rem;
   margin: 0 auto;
   padding: 0 1.5rem;
 }
@@ -31,9 +31,29 @@ nav {
   gap: 1.5rem;
 }
 
+nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+nav svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 nav a:hover,
 nav [aria-current] {
   color: var(--accent);
+}
+
+.home .portrait {
+  width: 2.25rem;
+}
+
+.portrait svg {
+  display: block;
+  overflow: visible;
 }
 
 section {
@@ -45,7 +65,7 @@ section {
 }
 
 h1 {
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-size: clamp(1.5rem, 7.2vw, 3.5rem);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -74,6 +94,43 @@ h2 {
   display: block;
 }
 
+.hero .portrait {
+  width: 18.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .portrait:hover .leaf {
+    animation: ruffle 0.9s ease-in-out;
+  }
+
+  .portrait:hover .leaf:nth-of-type(3n) {
+    animation-delay: 80ms;
+  }
+
+  .portrait:hover .leaf:nth-of-type(3n + 1) {
+    animation-delay: 160ms;
+    animation-direction: reverse;
+  }
+}
+
+@keyframes ruffle {
+  20% {
+    rotate: 11deg;
+  }
+
+  45% {
+    rotate: -8deg;
+  }
+
+  70% {
+    rotate: 5deg;
+  }
+
+  85% {
+    rotate: -2deg;
+  }
+}
+
 .lede {
   max-width: 36rem;
   margin: 1.5rem 0 2rem;
@@ -89,52 +146,23 @@ h2 {
 }
 
 .break-it {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 1.5rem 3rem;
-  width: 100%;
-  margin-top: 0.5rem;
-}
-
-.break-it pre {
-  padding: 1.25rem 1.5rem;
-  font-size: 1rem;
-}
-
-.attempt {
-  display: grid;
-  justify-items: start;
-  gap: 1rem;
-}
-
-.attempt code {
-  font-size: 1.125rem;
-}
-
-.call {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
+  width: 100%;
+  font: 1rem var(--mono);
 }
 
-.call input {
-  width: 9.5rem;
+.break-it input {
+  width: 4.5rem;
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  font: 1.125rem var(--mono);
+  font: inherit;
   color: inherit;
   background: var(--surface);
   appearance: textfield;
-}
-
-.attempt output {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  align-items: baseline;
 }
 
 .broken {
@@ -143,17 +171,52 @@ h2 {
 
 .diagram {
   width: 100%;
-  height: auto;
   margin-top: 1rem;
+}
+
+.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .steps {
   display: none;
 }
 
-#start pre {
+.licences td {
+  padding: 0.25rem 2rem 0.25rem 0;
+}
+
+.commands {
   width: 100%;
-  padding: 1rem 1.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+  background: var(--surface);
+}
+
+.commands li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem 0.35rem 1rem;
+}
+
+.commands li + li {
+  border-top: 1px solid var(--line);
+}
+
+.commands code {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.commands [aria-label="Copy"] .lucide-check,
+.commands [aria-label="Copied"] .lucide-copy {
+  display: none;
 }
 
 footer {
@@ -172,6 +235,12 @@ footer {
 
 .playground h1 {
   font-size: 2rem;
+}
+
+.playground astro-island {
+  display: block;
+  width: 100%;
+  min-height: 40rem;
 }
 
 .playground form {
@@ -258,11 +327,16 @@ footer {
 }
 
 .challenge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
   font-size: 1.125rem;
+  text-wrap: balance;
 }
 
-.challenge .link {
-  margin-left: 0.5rem;
+.challenge button {
+  font-size: 1rem;
 }
 
 .stale {
@@ -280,6 +354,10 @@ article h2 {
 }
 
 @media (max-width: 52rem) {
+  nav .label {
+    display: none;
+  }
+
   section {
     margin: 4.5rem 0;
   }
@@ -290,20 +368,13 @@ article h2 {
     margin: 1.5rem 0 4.5rem;
   }
 
-  .hero img {
+  .hero .portrait {
     grid-row: 1;
     width: 9rem;
-    height: auto;
   }
 
-  .break-it,
   .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .break-it pre {
-    padding: 1rem;
-    font-size: 0.8125rem;
   }
 
   .diagram {

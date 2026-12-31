@@ -7,5 +7,6 @@ __pycache__/
 .ruff_cache/
 src/theophrastus/static/
 .venv/
+web/site/.astro/
 web/site/.cache/
 web/site/public/python/

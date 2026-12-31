@@ -1,0 +1,54 @@
+---
+import Page from "../layouts/Page.astro";
+import { REPOSITORY, url } from "../links";
+
+const parts = [
+  ["Yosys and ABC, packaged by YoWASP", "ISC and MIT-style", "https://github.com/YoWASP/yosys"],
+  ["Pyodide", "MPL-2.0", "https://github.com/pyodide/pyodide"],
+  ["Python", "PSF-2.0", "https://github.com/python/cpython"],
+  ["llama.cpp, packaged by wllama", "MIT", "https://github.com/ngxson/wllama"],
+  ["Tree-sitter", "MIT", "https://github.com/tree-sitter/tree-sitter"],
+  ["Pydantic", "MIT", "https://github.com/pydantic/pydantic"],
+  ["HTTPX", "BSD-3-Clause", "https://github.com/encode/httpx"],
+  ["IBM Plex", "OFL-1.1", "https://github.com/IBM/plex"],
+  ["Lucide", "ISC", "https://github.com/lucide-icons/lucide"],
+] as const;
+---
+
+<Page title="Licences · Theophrastus" description="The software this website is made of.">
+  <section class="playground">
+    <h1>Licences</h1>
+    <p>
+      Theophrastus is available under the <a href={`${REPOSITORY}/blob/main/LICENSE`}>Apache 2.0</a>
+      licence. The playground also contains the work of others.
+    </p>
+    <table class="licences">
+      {
+        parts.map(([name, licence, address]) => (
+          <tr>
+            <td>
+              <a href={address}>{name}</a>
+            </td>
+            <td>{licence}</td>
+          </tr>
+        ))
+      }
+    </table>
+    <p><a href={url("licences.md")}>Notices of the JavaScript packages</a></p>
+    <h2>Yosys</h2>
+    <p>Copyright (C) 2012 - 2026 Claire Xenia Wolf &lt;claire@yosyshq.com&gt;</p>
+    <p>
+      Permission to use, copy, modify, and/or distribute this software for any purpose with or
+      without fee is hereby granted, provided that the above copyright notice and this permission
+      notice appear in all copies.
+    </p>
+    <p>
+      The software is provided "as is" and the author disclaims all warranties with regard to this
+      software including all implied warranties of merchantability and fitness. In no event shall the
+      author be liable for any special, direct, indirect, or consequential damages or any damages
+      whatsoever resulting from loss of use, data or profits, whether in an action of contract,
+      negligence or other tortious action, arising out of or in connection with the use or
+      performance of this software.
+    </p>
+  </section>
+</Page>

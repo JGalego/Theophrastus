@@ -1,15 +1,14 @@
 ---
-import architecture from "../../../../docs/architecture.svg?url";
-import logo from "../../../../docs/logo.svg?url";
-import { BreakIt } from "../BreakIt";
+import { Play, Terminal } from "lucide-react";
+import still from "../../../../docs/architecture.svg?url";
+import moving from "../../../../docs/architecture-animated.svg?url";
+import logo from "../../../../docs/logo.svg?raw";
+import Commands from "../Commands.astro";
 import Page from "../layouts/Page.astro";
 import { REPOSITORY, url } from "../links";
 
 const description =
   "Theophrastus works out what your code should always do. It then searches for a proof or for the input that breaks it.";
-const average = `int average(int first, int second) {
-    return (first + second) / 2;
-}`;
 ---
 
 <Page title="Theophrastus" description={description}>
@@ -18,33 +17,26 @@ const average = `int average(int first, int second) {
       <h1><span>Don’t just test code.</span> <span>Prove what can be proven.</span></h1>
       <p class="lede">{description}</p>
       <p class="links">
-        <a class="button" href={url("playground/")}>Open the playground</a>
-        <a href="#start">Get started</a>
+        <a class="button" href={url("playground/")}><Play />Try it</a>
+        <a class="button plain" href="#start"><Terminal />Get started</a>
       </p>
     </div>
-    <img src={logo} alt="Bust of Theophrastus with a beard of leaves" width="300" height="342" />
-  </section>
-
-  <section>
-    <h2>Can you break it?</h2>
-    <p>Find two numbers whose average does not lie between them.</p>
-    <div class="break-it">
-      <pre>{average}</pre>
-      <BreakIt client:load />
-    </div>
+    <div class="portrait" set:html={logo} />
   </section>
 
   <section>
     <h2>The model proposes. The engine decides.</h2>
     <p>You host the language model. Only a verification engine can issue a verdict.</p>
-    <img
-      class="diagram"
-      src={architecture}
-      alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports."
-      width="1040"
-      height="700"
-      loading="lazy"
-    />
+    <picture class="diagram">
+      <source media="(prefers-reduced-motion: reduce)" srcset={still} />
+      <img
+        src={moving}
+        alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports."
+        width="1040"
+        height="700"
+        loading="lazy"
+      />
+    </picture>
     <ol class="steps">
       <li><strong>Ask</strong> a question about your code</li>
       <li><strong>Read</strong> the code</li>
@@ -59,12 +51,20 @@ const average = `int average(int first, int second) {
   <section id="start">
     <h2>Get started</h2>
     <p>For C, C++, Rust and Verilog. You need Docker, uv and Ollama.</p>
-    <pre>uv tool install git+https://github.com/JGalego/Theophrastus
-theophrastus engines build
-theophrastus serve</pre>
+    <Commands
+      lines={[
+        "uv tool install git+https://github.com/JGalego/Theophrastus",
+        "theophrastus engines build cbmc",
+        "theophrastus serve",
+      ]}
+    />
     <p>Then ask from your terminal or connect your coding agent.</p>
-    <pre>theophrastus verify ./src "Show that the parser never reads out of bounds."
-claude mcp add theophrastus -- theophrastus mcp</pre>
+    <Commands
+      lines={[
+        'theophrastus verify ./src "Show that the parser never reads out of bounds."',
+        "claude mcp add theophrastus -- theophrastus mcp",
+      ]}
+    />
     <p><a href={`${REPOSITORY}#quick-start`}>Read the quick start</a></p>
   </section>
 </Page>

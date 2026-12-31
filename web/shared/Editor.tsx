@@ -25,8 +25,10 @@ export function Editor({ label, value, onChange, line }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const mark = useRef(new Compartment());
-  const change = useRef(onChange);
-  change.current = onChange;
+  const edited = useRef(onChange);
+  edited.current = (text) => {
+    if (text !== value) onChange(text);
+  };
 
   useEffect(() => {
     if (!host.current) return;
@@ -39,7 +41,7 @@ export function Editor({ label, value, onChange, line }: Props) {
         syntaxHighlighting(COLOURS),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) change.current(update.state.doc.toString());
+          if (update.docChanged) edited.current(update.state.doc.toString());
         }),
         mark.current.of([]),
       ],

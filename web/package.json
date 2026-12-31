@@ -26,6 +26,7 @@
     "astro": "^7.5.5",
     "codemirror": "^6.0.2",
     "comlink": "^4.4.2",
+    "lucide-react": "^1.98.0",
     "pyodide": "^314.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -36,6 +37,7 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "simple-icons": "^16.42.0",
     "typescript": "^7.1.2"
   }
 }

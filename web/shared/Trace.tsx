@@ -1,3 +1,4 @@
+import { Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Step } from "./types";
 import { Waveform } from "./Waveform";
@@ -44,19 +45,26 @@ export function Trace({ steps, scene }: { steps: Step[]; scene?: Scene }) {
           ))}
         </dl>
       )}
-      <div className="player">
-        <button type="button" onClick={toggle}>
-          {playing ? "Pause" : "Play"}
-        </button>
-        <input
-          type="range"
-          aria-label="Cycle"
-          max={last}
-          value={cycle}
-          onChange={(event) => show(Number(event.target.value))}
-        />
-      </div>
-      <Waveform steps={steps} cycle={cycle} onSelect={show} />
+      {last > 0 && (
+        <div className="player">
+          <button
+            type="button"
+            className="icon"
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={toggle}
+          >
+            {playing ? <Pause /> : <Play />}
+          </button>
+          <input
+            type="range"
+            aria-label="Cycle"
+            max={last}
+            value={cycle}
+            onChange={(event) => show(Number(event.target.value))}
+          />
+        </div>
+      )}
+      {(last > 0 || !scene) && <Waveform steps={steps} cycle={cycle} onSelect={show} />}
     </div>
   );
 }

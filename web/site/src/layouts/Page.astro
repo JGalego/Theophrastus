@@ -3,6 +3,9 @@ import "@fontsource-variable/ibm-plex-sans";
 import "@fontsource/ibm-plex-mono";
 import "../../../shared/theme.css";
 import "../site.css";
+import { FlaskConical } from "lucide-react";
+import { siGithub } from "simple-icons";
+import mark from "../../public/mark.svg?raw";
 import { REPOSITORY, url } from "../links";
 
 interface Props {
@@ -11,7 +14,7 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const pages = [{ name: "Playground", path: "playground/" }];
+const playground = url("playground/");
 ---
 
 <!doctype html>
@@ -30,18 +33,14 @@ const pages = [{ name: "Playground", path: "playground/" }];
   <body>
     <header>
       <a class="home" href={url("")}>
-        <img src={url("mark.svg")} alt="" width="36" height="36" />
+        <span class="portrait" aria-hidden="true" set:html={mark} />
         Theophrastus
       </a>
       <nav>
-        {
-          pages.map(({ name, path }) => (
-            <a href={url(path)} aria-current={Astro.url.pathname === url(path) ? "page" : undefined}>
-              {name}
-            </a>
-          ))
-        }
-        <a href={REPOSITORY}>GitHub</a>
+        <a href={playground} aria-current={Astro.url.pathname === playground ? "page" : undefined}>
+          <FlaskConical />Playground
+        </a>
+        <a href={REPOSITORY} aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg><span class="label">GitHub</span></a>
       </nav>
     </header>
     <main>
@@ -52,7 +51,7 @@ const pages = [{ name: "Playground", path: "playground/" }];
         Inspired by <a href="https://aristotle.harmonic.fun">Aristotle</a>. Not affiliated with
         Harmonic.
       </span>
-      <a href={`${REPOSITORY}/blob/main/LICENSE`}>Apache 2.0</a>
+      <a href={url("licences/")}>Licences</a>
     </footer>
   </body>
 </html>

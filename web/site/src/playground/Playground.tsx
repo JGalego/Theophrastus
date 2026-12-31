@@ -1,8 +1,11 @@
 import { proxy } from "comlink";
-import { useEffect, useRef, useState } from "react";
+import { Lightbulb, Search, ShieldCheck, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Editor } from "../../../shared/Editor";
 import { EvidenceView } from "../../../shared/EvidenceView";
+import type { Scene } from "../../../shared/Trace";
 import type { Evidence, Run } from "../../../shared/types";
+import { BreakIt } from "./BreakIt";
 import { engine, stopEngine } from "./engine";
 import { EXAMPLES, type Example, slug } from "./examples";
 import { type LocalModel, loadModel, MODELS } from "./model";
@@ -10,10 +13,23 @@ import { RunView } from "./RunView";
 
 const MODULE = /^\s*module\s+(\w+)/gm;
 
+/** The address of the page names the example, so that a link can open it. */
 export function Playground() {
-  const [example, setExample] = useState(EXAMPLES[0]);
-  const [design, setDesign] = useState(example.design);
-  const [specification, setSpecification] = useState(example.specification);
+  const hash = useSyncExternalStore(
+    (changed) => {
+      addEventListener("hashchange", changed);
+      return () => removeEventListener("hashchange", changed);
+    },
+    () => location.hash,
+    () => "",
+  );
+  const example = EXAMPLES.find((candidate) => `#${slug(candidate)}` === hash) ?? EXAMPLES[0];
+  return <Challenge key={example.name} example={example} />;
+}
+
+function Challenge({ example }: { example: Example }) {
+  const [design, setDesign] = useState(example.design.trim());
+  const [specification, setSpecification] = useState(example.specification.trim());
   const [objective, setObjective] = useState(example.objective);
   const [byModel, setByModel] = useState(false);
   const [model, setModel] = useState<LocalModel>(MODELS[1]);
@@ -23,35 +39,26 @@ export function Playground() {
   const [stale, setStale] = useState(false);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
-  const task = useRef<AbortController>(null);
+  const task = useRef<AbortController>(undefined);
 
   const modules = Array.from(design.matchAll(MODULE), ([, name]) => name as string);
   const module = modules.includes(chosen) ? chosen : modules[0];
   const violation = stale ? undefined : evidence?.counterexample?.location;
 
-  useEffect(() => {
-    const open = () => {
-      const linked = EXAMPLES.find((candidate) => `#${slug(candidate)}` === location.hash);
-      if (linked) show(linked);
-    };
-    open();
-    addEventListener("hashchange", open);
-    return () => removeEventListener("hashchange", open);
+  const stop = useCallback(() => {
+    if (!task.current) return;
+    task.current.abort();
+    task.current = undefined;
+    stopEngine();
+    setStatus("");
   }, []);
+  useEffect(() => stop, [stop]);
 
   function clear() {
     setEvidence(undefined);
     setRun(undefined);
     setProblem("");
     setStale(false);
-  }
-
-  function show(next: Example) {
-    setExample(next);
-    setDesign(next.design);
-    setSpecification(next.specification);
-    setObjective(next.objective);
-    clear();
   }
 
   function edit(update: (value: string) => void) {
@@ -73,12 +80,8 @@ export function Playground() {
     } catch (error) {
       if (!signal.aborted) setProblem(explain(error));
     }
-    if (!signal.aborted) setStatus("");
-  }
-
-  function stop() {
-    task.current?.abort();
-    stopEngine();
+    if (signal.aborted) return;
+    task.current = undefined;
     setStatus("");
   }
 
@@ -109,7 +112,7 @@ export function Playground() {
     check(corrected);
   }
 
-  const untouched = specification === example.specification && module === example.module;
+  const untouched = specification === example.specification.trim() && module === example.module;
   const correction = example.correction;
 
   return (
@@ -135,6 +138,7 @@ export function Playground() {
           ))}
         </select>
         <span>{example.question}</span>
+        {example === EXAMPLES[0] && <BreakIt />}
       </div>
       <div className="columns">
         <div className="pane">
@@ -177,6 +181,7 @@ export function Playground() {
           </div>
           <div className="actions">
             <button type="submit" disabled={!module}>
+              {status ? <Square /> : byModel ? <Search /> : <ShieldCheck />}
               {status ? "Stop" : byModel ? "Investigate" : "Check"}
             </button>
             {byModel && !status && (
@@ -223,7 +228,8 @@ export function Playground() {
                   <p className="challenge">
                     {example.violated}
                     {correction && design.includes(correction[0]) && (
-                      <button type="button" className="link" onClick={() => correct(correction)}>
+                      <button type="button" className="plain" onClick={() => correct(correction)}>
+                        <Lightbulb />
                         Show me
                       </button>
                     )}
@@ -234,7 +240,7 @@ export function Playground() {
                 )}
                 <EvidenceView
                   evidence={evidence}
-                  scene={module === example.module ? example.scene : undefined}
+                  scene={module === example.module ? afterReset(example.scene) : undefined}
                 />
               </>
             )}
@@ -244,6 +250,12 @@ export function Playground() {
       </div>
     </form>
   );
+}
+
+/** Leaves out the first cycle, in which the registers still hold arbitrary values. */
+function afterReset(scene: Scene): Scene {
+  return (values) =>
+    scene(values).map(([name, picture]) => [name, values.started === "0" ? "–" : picture]);
 }
 
 /** Python reports an error with its traceback, of which the last line says what happened. */
