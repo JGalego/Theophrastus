@@ -23,4 +23,5 @@ For an algorithm, the model can write definitions that mirror the code and prove
 
 - Only Mathlib and the files you submit are available. Other packages are not.
 - A failed proof never refutes a statement.
+- A theorem whose hypotheses contradict each other is true but says nothing. Lean does not warn about it, so read the statement in the report.
 - Commands that run programs, such as `#eval`, are rejected in specifications.
