@@ -2,6 +2,7 @@
 
 import io
 import json
+import sys
 import zipfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -136,6 +137,7 @@ async def test_renames_and_deletes_a_project(tmp_path: Path) -> None:
         assert (await client.get(f"/api/runs/{run['id']}")).status_code == 404
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows also searches its system folder.")
 async def test_explains_that_docker_is_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
