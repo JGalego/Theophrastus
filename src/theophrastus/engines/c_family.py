@@ -25,13 +25,19 @@ _VIOLATION = re.compile(
 _SANITIZERS = ("address,undefined", "undefined")
 _DIRECTIVE = re.compile(r"^\s*//\s*([a-z-]+)\s*:\s*([\w ,-]+?)\s*$", re.MULTILINE)
 _INPUT = re.compile(r"\bINPUT(?:_ARRAY)?\([^(),]+,\s*(\w+)")
-_VOCABULARY = """#define INPUT(type, name) type name
+_VOCABULARY = """#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#define INPUT(type, name) type name
 #define INPUT_ARRAY(type, name, size) type name[size]
 #define REQUIRE(condition, reason) {assume}(condition)
 #define BOUND(condition, reason) {assume}(condition)
 #define CHECK(condition, claim) {check}
 """
-_REPLAY_VOCABULARY = f"""#include <stdio.h>
+_REPLAY_VOCABULARY = f"""#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #define INPUT(type, name) type name = INPUT_##name
 #define INPUT_ARRAY(type, name, size) type name[size] = INPUT_##name

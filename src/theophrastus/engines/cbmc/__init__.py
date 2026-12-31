@@ -240,6 +240,8 @@ def _counterexample(result: Json) -> Counterexample:
         place = step.get("sourceLocation", {})
         if step["stepType"] != "assignment" or step["hidden"] or "function" not in place:
             continue
+        if place["file"].startswith("<builtin"):
+            continue  # This is how CBMC models functions such as `malloc`.
         name = step["lhs"]
         if "$" in name or name.startswith("return_value"):
             continue

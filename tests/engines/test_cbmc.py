@@ -30,6 +30,15 @@ void harness(void) {
     CHECK(found == -1 || values[found] == key, "a result is an index of the key");
 }"""
 
+HEARTBEAT = """void harness(void) {
+    INPUT(size_t, received);
+    REQUIRE(0 < received && received <= 16384, "a record holds at most 16 KB");
+    unsigned char *request = malloc(received);
+    unsigned char *response = malloc(2 + UINT16_MAX);
+    REQUIRE(request != NULL && response != NULL, "there is enough memory");
+    CHECK(heartbeat(request, received, response) <= received, "the response is not longer");
+}"""
+
 
 async def test_proves_loop_free_code_for_every_input(verify: Verify) -> None:
     evidence = await verify("cbmc", ("ring_buffer.c", "ring_push"), PUSH)
@@ -47,6 +56,15 @@ async def test_replays_a_counterexample_in_compiled_code(verify: Verify) -> None
     assert evidence.counterexample is not None
     assert evidence.counterexample.replayed
     assert "signed integer overflow" in evidence.artifacts["reproducer.log"]
+
+
+async def test_finds_heartbleed(verify: Verify) -> None:
+    evidence = await verify("cbmc", ("heartbleed.c", "heartbeat"), HEARTBEAT)
+    assert evidence.verdict is Verdict.COUNTEREXAMPLE, evidence.log
+    assert evidence.counterexample is not None
+    assert evidence.counterexample.replayed
+    labels = {step.label.partition(":")[0] for step in evidence.counterexample.steps}
+    assert labels == {"specification", "heartbleed.c"}
 
 
 async def test_reports_a_limited_search_as_bounded(verify: Verify) -> None:
