@@ -188,7 +188,7 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | Engines, sandbox, evidence and replay of counterexamples | 🟢 Works, tested against the real engines |
 | Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
 | Autonomous investigation | 🟡 Works in tests with a scripted model. In trials with a 4B model on a laptop without a GPU, it found the overflow in [`moving_average.c`](examples/c/moving_average.c) by itself once and missed it once. Larger projects are untested. |
-| Playground in the browser | 🟢 Checks C, simple C++ and Verilog against your specification, tested end to end. The result for Rust is a recording. With a 2B model it also works from plain English. On a laptop without a GPU it found the defect in the FIFO example within two minutes and finished after seven. |
+| Playground in the browser | 🟢 Checks C, simple C++ and Verilog against your specification, tested end to end. The result for Rust is a recording. It also works from plain English. On a laptop without a graphics card, a 2B model in the browser found the Heartbleed bug within a minute. Models this small misread some questions, so read the specification too. |
 | Web application and server image | 🟢 Works, tested end to end with a scripted model |
 
 The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.

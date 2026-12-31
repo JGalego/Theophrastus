@@ -1,16 +1,27 @@
 import { proxy } from "comlink";
-import { Hammer, Lightbulb, Search, ShieldCheck, Square } from "lucide-react";
+import {
+  FileCheck,
+  Hammer,
+  Lightbulb,
+  MessageSquareText,
+  Search,
+  ShieldCheck,
+  Square,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Editor } from "../../../shared/Editor";
 import { EvidenceView } from "../../../shared/EvidenceView";
-import { Prose } from "../../../shared/Prose";
 import type { Scene } from "../../../shared/Trace";
 import type { Evidence, Run } from "../../../shared/types";
 import { url } from "../links";
+import { Download } from "./Download";
 import { engine, stopEngine } from "./engine";
 import { EXAMPLES, type Example, slug } from "./examples";
 import { isolate, resume } from "./isolation";
-import { type LocalModel, loadModel, MODELS } from "./model";
+import { type Entry, Journal, record } from "./Journal";
+import type { Progress } from "./llama";
+import { ModelPicker } from "./ModelPicker";
+import type { LocalModel } from "./models";
 import { Picker } from "./Picker";
 import { RunView } from "./RunView";
 
@@ -26,6 +37,7 @@ export function Playground() {
     () => location.hash,
     () => "",
   );
+  const [model, setModel] = useState<LocalModel>();
   const example = EXAMPLES.find((candidate) => `#${slug(candidate)}` === hash) ?? EXAMPLES[0];
   return (
     <>
@@ -33,23 +45,30 @@ export function Playground() {
         <Picker chosen={example} />
         <span>{example.question}</span>
       </div>
-      <Challenge key={example.name} example={example} />
+      <Challenge key={example.name} example={example} model={model} onChooseModel={setModel} />
     </>
   );
 }
 
-function Challenge({ example }: { example: Example }) {
+interface Props {
+  example: Example;
+  model: LocalModel | undefined;
+  onChooseModel: (model: LocalModel | undefined) => void;
+}
+
+function Challenge({ example, model, onChooseModel }: Props) {
   const { correction, file, language, recorded, sabotage, scene } = example;
   const [source, setSource] = useState(example.source.trim());
   const [specification, setSpecification] = useState(example.specification.trim());
   const [objective, setObjective] = useState(example.objective);
   const [byModel, setByModel] = useState(false);
-  const [model, setModel] = useState<LocalModel>(MODELS[0]);
   const [chosen, setChosen] = useState("");
   const [evidence, setEvidence] = useState<Evidence>();
   const [run, setRun] = useState<Run>();
   const [stale, setStale] = useState(false);
   const [status, setStatus] = useState("");
+  const [progress, setProgress] = useState<Progress>();
+  const [journal, setJournal] = useState<Entry[]>([]);
   /** What the model is writing. */
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
@@ -83,6 +102,8 @@ function Challenge({ example }: { example: Example }) {
     setEvidence(undefined);
     setRun(undefined);
     setProblem("");
+    setProgress(undefined);
+    setJournal([]);
     setDraft("");
     setStale(false);
   }
@@ -95,12 +116,12 @@ function Challenge({ example }: { example: Example }) {
   }
 
   /** Shows the progress and problems of `work`, which has to end when its signal is aborted. */
-  async function perform(work: (signal: AbortSignal) => Promise<void>) {
+  async function perform(start: string, work: (signal: AbortSignal) => Promise<void>) {
     const controller = new AbortController();
     const { signal } = controller;
     task.current = controller;
     clear();
-    setStatus("Loading the engine");
+    setStatus(start);
     try {
       await work(signal);
     } catch (error) {
@@ -121,20 +142,27 @@ function Challenge({ example }: { example: Example }) {
   }
 
   const check = (code: string) =>
-    perform(async (signal) => {
+    perform("Loading the engine", async (signal) => {
       await engine().ready(file);
       if (!signal.aborted) setStatus("Checking");
       const result = await engine().check(file, code, module, specification);
       if (!signal.aborted) setEvidence(result);
     });
 
-  const investigate = () =>
-    perform(async (signal) => {
-      const chat = await loadModel(model, signal, setDraft);
+  const investigate = (model: LocalModel) =>
+    perform("Loading the model", async (signal) => {
+      const { loadModel } = await import("./llama");
+      const arrive = (update: Progress) => {
+        if (signal.aborted) return;
+        setProgress(update);
+        setStatus(update.loaded < update.total ? "Downloading the model" : "Loading the model");
+      };
+      const chat = await loadModel(model, signal, arrive, setDraft);
       const report = (message: string, update: Run) => {
         if (signal.aborted) return;
         // The last report can arrive after the investigation has returned.
-        setStatus(update.status === "running" ? message : "");
+        setStatus(update.status === "running" ? "Investigating" : "");
+        setJournal((entries) => record(entries, message, update));
         setDraft("");
         setRun(update);
       };
@@ -158,7 +186,7 @@ function Challenge({ example }: { example: Example }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (status) stop();
-        else if (byModel) investigate();
+        else if (byModel) model && investigate(model);
         else if (recorded) setEvidence(recorded.violated);
         else check(source);
       }}
@@ -177,12 +205,18 @@ function Challenge({ example }: { example: Example }) {
         <div className="side">
           <div className="pane">
             {recorded ? (
-              <div className="title">Specification</div>
+              <div className="title">
+                <span>
+                  <FileCheck />
+                  Specification
+                </span>
+              </div>
             ) : (
               <fieldset className="title">
                 <legend className="hidden">How to say what must hold</legend>
                 <label>
                   <input type="radio" checked={!byModel} onChange={() => setByModel(false)} />
+                  <FileCheck />
                   Specification
                 </label>
                 <label>
@@ -194,6 +228,7 @@ function Challenge({ example }: { example: Example }) {
                       isolate({ example: example.name, source, specification });
                     }}
                   />
+                  <MessageSquareText />
                   Plain English
                 </label>
               </fieldset>
@@ -215,26 +250,12 @@ function Challenge({ example }: { example: Example }) {
               />
             )}
           </div>
+          {byModel && !status && <ModelPicker chosen={model} onChoose={onChooseModel} />}
           <div className="actions">
-            <button type="submit" disabled={modules?.length === 0}>
+            <button type="submit" disabled={modules?.length === 0 || (byModel && !model)}>
               {status ? <Square /> : byModel ? <Search /> : <ShieldCheck />}
               {status ? "Stop" : byModel ? "Investigate" : "Check"}
             </button>
-            {byModel && !status && (
-              <select
-                aria-label="Model"
-                value={model.name}
-                onChange={(event) =>
-                  setModel(MODELS.find(({ name }) => name === event.target.value) ?? model)
-                }
-              >
-                {MODELS.map(({ name, size }) => (
-                  <option key={name} value={name}>
-                    {name}, {size}
-                  </option>
-                ))}
-              </select>
-            )}
             {modules && modules.length > 1 && !status && (
               <select
                 aria-label="Module"
@@ -247,7 +268,7 @@ function Challenge({ example }: { example: Example }) {
               </select>
             )}
             <span role="status" className="muted">
-              <Prose text={status} />
+              {status}
             </span>
           </div>
           {recorded && (
@@ -262,7 +283,8 @@ function Challenge({ example }: { example: Example }) {
               Small models are often wrong. The engine has the last word.
             </p>
           )}
-          {status && draft && <pre className="draft">{draft}</pre>}
+          {byModel && status && !run && <Download progress={progress} />}
+          {status && run && <Journal entries={journal} draft={draft} language={language} />}
           <div className={stale ? "stale" : ""} aria-live="polite">
             {problem && <p>{problem}</p>}
             {evidence && (

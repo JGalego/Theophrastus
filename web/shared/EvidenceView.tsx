@@ -4,6 +4,9 @@ import type { Counterexample, Evidence } from "./types";
 import { Values } from "./Values";
 import { VerdictLabel } from "./VerdictLabel";
 
+/** An expression has operators between its names. */
+const SENTENCE = /\w+ \w+ \w+/;
+
 interface Props {
   evidence: Evidence;
   scene?: Scene;
@@ -21,9 +24,9 @@ export function EvidenceView({ evidence, scene }: Props) {
         <>
           <h3>This depends on</h3>
           <ul>
-            {assumptions.map(({ kind, condition, reason }) => (
+            {assumptions.map(({ condition, reason }) => (
               <li key={condition}>
-                {kind === "precondition" ? <code>{condition}</code> : condition}
+                {SENTENCE.test(condition) ? condition : <code>{condition}</code>}
                 {reason && <span className="muted"> {reason}</span>}
               </li>
             ))}

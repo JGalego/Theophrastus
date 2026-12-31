@@ -258,6 +258,88 @@ test("keeps what the visitor wrote when a model needs the page again", async ({ 
   await expect(page.getByRole("textbox", { name: "Code" })).toContainText("// My counter");
 });
 
+test("offers only the models that fit the machine", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "deviceMemory", { value: 8 });
+    navigator.storage.estimate = async () => ({ quota: 1e9, usage: 0 });
+  });
+  await page.goto("playground/");
+  await page.getByRole("radio", { name: "Plain English" }).check();
+  await expect(page.getByRole("radio", { name: "0.8B" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "2B Needs 1.3 GB of storage" })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: "4B Needs 16 GB of memory" })).toBeDisabled();
+  await expect(page.getByText("8 GB of memory", { exact: true })).toBeVisible();
+});
+
+test("grows a beard while a model downloads", async ({ page }) => {
+  // Half of the model arrives and then the connection stalls.
+  await page.addInitScript(() => {
+    const request = window.fetch;
+    window.fetch = async (input, options) => {
+      const { href } = new URL(input instanceof Request ? input.url : input, location.href);
+      if (!href.startsWith("https://huggingface.co")) return request(input, options);
+      if (!href.includes("/resolve/")) return new Response(null, { status: 404 });
+      const half = new ReadableStream({
+        start(body) {
+          body.enqueue(new Uint8Array(1e6));
+          setTimeout(() => body.enqueue(new Uint8Array(4e6)), 500);
+        },
+      });
+      return new Response(half, { headers: { "content-length": "10000000" } });
+    };
+  });
+  await page.goto("playground/");
+  await page.getByRole("radio", { name: "Plain English" }).check();
+  await page.waitForFunction(() => crossOriginIsolated);
+  await page.getByRole("button", { name: "Investigate" }).click();
+  await expect(page.getByText("Downloading the model")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveJSProperty("position", 0.5);
+  await expect(page.getByText("the item that costs most is time")).toBeVisible();
+  const grown = await page
+    .locator(".download .leaf")
+    .evaluateAll((leaves) => leaves.map((leaf) => (leaf as SVGElement).style.scale));
+  expect(grown[0]).toBe("1");
+  expect(grown.at(-1)).toBe("0");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("button", { name: "Investigate" })).toBeEnabled();
+});
+
+/** Stands in for the language model. The engine is real. */
+const MODEL = `const SPECIFICATION = \`reg started = 0;
+always @(posedge clk) begin
+    started <= 1;
+    if (!started) assume (rst);
+    if (started) assert (level <= 8);
+end\`;
+const DIAGNOSIS = { explanation: "It ignores full.", cause: "defect_in_code", advice: "" };
+export const downloaded = async () => [];
+export const loadModel = async (model, signal, onProgress, onText) => async (request) => {
+  const wantsForm = JSON.parse(request).response_format;
+  const content = wantsForm ? JSON.stringify(DIAGNOSIS) : "\`\`\`\\n" + SPECIFICATION + "\\n\`\`\`";
+  onText(content);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  return JSON.stringify({ choices: [{ message: { content } }] });
+};`;
+
+test("shows what the model and the engine do", async ({ page, context }) => {
+  await context.route(/llama\.[^/]*\.js$/, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: MODEL }),
+  );
+  await page.goto("playground/#fifo-counter");
+  await page.getByRole("radio", { name: "Plain English" }).check();
+  await page.waitForFunction(() => crossOriginIsolated);
+  await page.getByRole("button", { name: "Investigate" }).click();
+  const journal = page.getByRole("list", { name: "Journal" });
+  await expect(journal.getByText("Writing a Yosys specification")).toBeVisible();
+  await expect(journal.getByRole("textbox", { name: "Draft" })).toContainText("level <= 8");
+  await expect(journal.getByText("🔴")).toBeVisible();
+  await expect(journal.getByText("It ignores full.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Investigate" })).toBeVisible();
+  await expect(journal).toHaveCount(0);
+  await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
+  await expect(page.getByLabel("Specification by the model")).toContainText("level <= 8");
+});
+
 test("checks a correction by the visitor", async ({ page }) => {
   await page.goto("playground/#fifo-counter");
   await check(page);

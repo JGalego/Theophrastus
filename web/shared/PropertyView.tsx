@@ -29,12 +29,11 @@ export function PropertyView({ property }: { property: Property }) {
       </p>
       <p className="muted">
         {ORIGINS[property.origin]} for <code>{target.symbol}</code> in <code>{target.path}</code>.{" "}
-        {basis.source ? (
+        {!basis.source && "The intent is inferred, so please confirm it."}
+        {basis.source && basis.quote !== property.statement && (
           <>
             {basis.source} says “{basis.quote}”
           </>
-        ) : (
-          "The intent is inferred, so please confirm it."
         )}
       </p>
       {decisive && (
@@ -53,7 +52,7 @@ export function PropertyView({ property }: { property: Property }) {
             </>
           )}
           {decisive.specification && (
-            <details>
+            <details open>
               <summary>Specification by the model</summary>
               <Editor
                 label="Specification by the model"

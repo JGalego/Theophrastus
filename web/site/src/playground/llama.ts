@@ -1,46 +1,43 @@
 /** Language models that run in the browser through llama.cpp. */
 
-import type { ChatCompletionParams, Wllama } from "@wllama/wllama";
+import { CacheManager, type ChatCompletionParams, Wllama } from "@wllama/wllama";
 import wasm from "@wllama/wllama/esm/wasm/wllama.wasm?url";
+import type { LocalModel } from "./models";
 
 const CONTEXT = 8192;
-const LONGEST_ANSWER = 1500;
-
-export const MODELS = [
-  {
-    name: "Qwen3.5 2B",
-    repo: "unsloth/Qwen3.5-2B-GGUF",
-    file: "Qwen3.5-2B-Q4_K_M.gguf",
-    size: "1.3 GB",
-  },
-  {
-    name: "Qwen3.5 4B",
-    repo: "unsloth/Qwen3.5-4B-GGUF",
-    file: "Qwen3.5-4B-Q4_K_M.gguf",
-    size: "2.7 GB",
-  },
-] as const;
-
-export type LocalModel = (typeof MODELS)[number];
+const LONGEST_ANSWER = 800;
 
 let current: { model: LocalModel; runtime: Wllama } | undefined;
 
-/** Loads a model, which the browser downloads once. `report` receives the progress in words. */
+/** How many bytes of a model have arrived. */
+export interface Progress {
+  loaded: number;
+  total: number;
+}
+
+/** Returns the addresses of the models that have arrived completely. */
+export async function downloaded(): Promise<string[]> {
+  const files = await new CacheManager().list();
+  return files
+    .filter(({ size, metadata }) => size === metadata.originalSize)
+    .map(({ metadata }) => metadata.originalURL);
+}
+
+/** Loads a model, which the browser downloads once. `onText` receives what the model writes. */
 export async function loadModel(
   model: LocalModel,
   signal: AbortSignal,
-  report: (progress: string) => void,
+  onProgress: (progress: Progress) => void,
+  onText: (text: string) => void,
 ): Promise<(request: string) => Promise<string>> {
   if (current?.model !== model) {
     await current?.runtime.exit();
     current = undefined;
-    const { Wllama } = await import("@wllama/wllama");
     const runtime = new Wllama({ default: wasm }, { suppressNativeLog: true });
     await runtime.loadModelFromHF(model, {
       n_ctx: CONTEXT,
       signal,
-      progressCallback: ({ loaded, total }) =>
-        report(`Downloading the model, ${Math.floor((loaded / total) * 100)}%`),
+      progressCallback: onProgress,
     });
     current = { model, runtime };
   }
@@ -59,7 +56,7 @@ export async function loadModel(
     for await (const { choices } of stream) {
       content += choices[0]?.delta.content ?? "";
       finish_reason = choices[0]?.finish_reason;
-      report(content);
+      onText(content);
     }
     return JSON.stringify({ choices: [{ message: { content }, finish_reason }] });
   };

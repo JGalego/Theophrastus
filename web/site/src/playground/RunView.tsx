@@ -1,12 +1,14 @@
 import { PropertyView } from "../../../shared/PropertyView";
 import { Prose } from "../../../shared/Prose";
-import type { Run } from "../../../shared/types";
+import type { Property, Run } from "../../../shared/types";
+
+const hasEvidence = ({ attempts }: Property) => attempts.length > 0;
 
 export function RunView({ run }: { run: Run }) {
   return (
     <>
       {run.error && <p>{run.error}</p>}
-      {run.properties.map((property) => (
+      {run.properties.filter(hasEvidence).map((property) => (
         <article key={property.id}>
           <h2>
             <Prose text={property.title} />

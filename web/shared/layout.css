@@ -153,6 +153,17 @@ footer {
   font-weight: 600;
 }
 
+.title :is(label, span) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.title svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 .title label {
   position: relative;
   font-weight: 400;
