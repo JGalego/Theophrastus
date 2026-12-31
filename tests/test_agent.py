@@ -18,7 +18,7 @@ from theophrastus.agent.answers import (
 )
 from theophrastus.domain import Run, Verdict
 from theophrastus.engines import create_engines
-from theophrastus.models import Model
+from theophrastus.models import Model, UnfinishedError
 from theophrastus.sandbox import Sandbox
 from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
@@ -49,7 +49,7 @@ INVARIANT = 'REQUIRE(ring.count <= RING_CAPACITY && ring.head < RING_CAPACITY, "
 class ScriptedModel(Model):
     """Answers each kind of question from a list, in order."""
 
-    def __init__(self, code: list[str], *answers: BaseModel) -> None:
+    def __init__(self, code: list[str | None], *answers: BaseModel) -> None:
         super().__init__(SETTINGS, httpx.AsyncClient())
         self.prompts: list[str] = []
         self._code = code
@@ -63,7 +63,10 @@ class ScriptedModel(Model):
     async def _chat(self, messages: list[dict[str, str]], schema: dict[str, object] | None) -> str:
         self.prompts.append(messages[-1]["content"])
         if schema is None:
-            return f"Here it is.\n\n```c\n{self._code.pop(0)}\n```\n"
+            code = self._code.pop(0)
+            if code is None:
+                raise UnfinishedError
+            return f"Here it is.\n\n```c\n{code}\n```\n"
         form = next(form for form in self._answers if form.__name__ == schema["title"])
         return self._answers[form].pop(0).model_dump_json()
 
@@ -136,6 +139,14 @@ async def test_refines_a_specification_with_a_documented_precondition() -> None:
     [item] = run.properties
     assert [a.evidence.verdict for a in item.attempts] == [Verdict.COUNTEREXAMPLE, Verdict.PROVEN]
     assert "Require the invariant." in model.prompts[3]
+
+
+async def test_asks_for_less_after_an_endless_specification() -> None:
+    model = ScriptedModel([None, SMALL_READINGS], plan("moving_average.c:average"), FAITHFUL)
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert [a.evidence.verdict for a in item.attempts] == [Verdict.ERROR, Verdict.BOUNDED_PASS]
+    assert "Write a shorter specification." in model.prompts[2]
 
 
 async def test_never_upgrades_an_undecided_property() -> None:

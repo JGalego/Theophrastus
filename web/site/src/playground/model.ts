@@ -47,6 +47,7 @@ export async function loadModel(
   const { runtime } = current;
   return async (request) => {
     let content = "";
+    let finish_reason: string | null | undefined;
     const parameters: ChatCompletionParams = JSON.parse(request);
     const stream = await runtime.createChatCompletion({
       ...parameters,
@@ -57,8 +58,9 @@ export async function loadModel(
     });
     for await (const { choices } of stream) {
       content += choices[0]?.delta.content ?? "";
+      finish_reason = choices[0]?.finish_reason;
       report(content);
     }
-    return JSON.stringify({ choices: [{ message: { content } }] });
+    return JSON.stringify({ choices: [{ message: { content }, finish_reason }] });
   };
 }

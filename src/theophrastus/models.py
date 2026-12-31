@@ -21,11 +21,20 @@ class ModelError(Exception):
     """The model is unreachable or did not answer in the requested form."""
 
 
+class UnfinishedError(ModelError):
+    """The model was still writing when its answer reached the limit."""
+
+    def __init__(self) -> None:
+        super().__init__("The model did not finish its answer.")
+
+
 class Model(ABC):
     def __init__(self, settings: Settings, client: httpx.AsyncClient) -> None:
         self.name = settings.model_name
         self._settings = settings
         self._client = client
+        # Small models can repeat themselves without end.
+        self._limit = settings.model_context // 2
 
     async def code(self, prompt: str) -> str:
         """Returns the first fenced block of the answer, or the whole answer if it has none."""
@@ -40,9 +49,13 @@ class Model(ABC):
         messages = [_user(f"{prompt}\n\n# Answer\n\nReply with a JSON object.\n\n{outline}")]
         problem = ""
         for _ in range(2):
-            text = _REASONING.sub("", await self._chat(messages, schema)).strip()
             try:
+                text = _REASONING.sub("", await self._chat(messages, schema)).strip()
                 return form.model_validate_json(text)
+            except UnfinishedError as error:
+                problem = str(error)
+                messages.append(_user("The answer was too long. Answer again in fewer words."))
+                continue
             except ValidationError as error:
                 problem = str(error)
             messages += [
@@ -98,13 +111,19 @@ class Ollama(Model):
             "model": self.name,
             "messages": messages,
             "stream": False,
-            "options": {"num_ctx": self._settings.model_context, "temperature": 0},
+            "options": {
+                "num_ctx": self._settings.model_context,
+                "num_predict": self._limit,
+                "temperature": 0,
+            },
         }
         if schema is not None:
             body["format"] = schema
         if self._settings.model_thinking is not None:
             body["think"] = self._settings.model_thinking
         reply = await self._post("/api/chat", body, {})
+        if reply.get("done_reason") == "length":
+            raise UnfinishedError
         return str(reply["message"]["content"])
 
 
@@ -120,14 +139,21 @@ class OpenAICompatible(Model):
         return {"Authorization": f"Bearer {key}"} if key else {}
 
     async def _chat(self, messages: list[Message], schema: Json | None) -> str:
-        body: Json = {"model": self.name, "messages": messages, "temperature": 0}
+        body: Json = {
+            "model": self.name,
+            "messages": messages,
+            "max_tokens": self._limit,
+            "temperature": 0,
+        }
         if schema is not None:
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": "answer", "schema": schema},
             }
-        reply = await self._post("/chat/completions", body, self._headers)
-        return str(reply["choices"][0]["message"]["content"] or "")
+        choice = (await self._post("/chat/completions", body, self._headers))["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise UnfinishedError
+        return str(choice["message"]["content"] or "")
 
 
 def create_model(settings: Settings, client: httpx.AsyncClient) -> Model:

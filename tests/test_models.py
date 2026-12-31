@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel
 
 from theophrastus.agent.answers import Plan
-from theophrastus.models import ModelError, create_model
+from theophrastus.models import ModelError, UnfinishedError, create_model
 from theophrastus.settings import Settings
 
 pytestmark = pytest.mark.anyio
@@ -80,6 +80,21 @@ async def test_a_malformed_answer_is_returned_to_the_model_once() -> None:
         return ollama(answers.pop(0))
 
     assert (await create_model(OLLAMA, client(reply)).answer("How long?", Size)).metres == 3
+
+
+async def test_an_endless_answer_is_cut_off() -> None:
+    endless = {"message": {"content": "and so on"}, "done_reason": "length"}
+    answers = [endless, {"message": {"content": '{"metres": 3}'}}, endless]
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        limit = json.loads(request.content)["options"]["num_predict"]
+        assert 0 < limit < OLLAMA.model_context
+        return httpx.Response(200, json=answers.pop(0))
+
+    model = create_model(OLLAMA, client(reply))
+    assert (await model.answer("How long?", Size)).metres == 3
+    with pytest.raises(UnfinishedError):
+        await model.code("Write")
 
 
 async def test_a_second_malformed_answer_is_an_error() -> None:

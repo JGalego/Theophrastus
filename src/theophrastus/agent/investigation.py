@@ -41,7 +41,7 @@ from theophrastus.domain import (
     Verdict,
 )
 from theophrastus.engines.base import Engine, Task, plural
-from theophrastus.models import Model
+from theophrastus.models import Model, UnfinishedError
 from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
 
@@ -218,7 +218,18 @@ class Investigation:
         for number in range(1, limit + 1):
             engine = self._engines[item.engine]
             self._report(f"Writing a {engine.title} specification, attempt {number}.", item.id)
-            specification = await self._specify(item, engine)
+            try:
+                specification = await self._specify(item, engine)
+            except UnfinishedError as error:
+                self._report(str(error), item.id)
+                evidence = Evidence(verdict=Verdict.ERROR, reason=str(error))
+                advice = "Write a shorter specification."
+                item.attempts.append(
+                    Attempt(
+                        engine=engine.name, specification="", evidence=evidence, diagnosis=advice
+                    )
+                )
+                continue
             if any(
                 (attempt.engine, attempt.specification) == (item.engine, specification)
                 for attempt in item.attempts
@@ -371,16 +382,19 @@ class Investigation:
         history = ""
         for _ in range(_FIX_ATTEMPTS):
             self._report("Looking for a correction.", item.id)
-            answer = await self._model.code(
-                prompts.FIX.format(
-                    statement=item.statement,
-                    counterexample=violation,
-                    explanation=attempt.diagnosis,
-                    history=history,
-                    unit=unit.text,
-                    source=self._context.related(unit),
-                )
+            prompt = prompts.FIX.format(
+                statement=item.statement,
+                counterexample=violation,
+                explanation=attempt.diagnosis,
+                history=history,
+                unit=unit.text,
+                source=self._context.related(unit),
             )
+            try:
+                answer = await self._model.code(prompt)
+            except UnfinishedError as error:
+                self._report(str(error), item.id)
+                break
             corrected = self._replace(unit, answer)
             evidence = await self._verify(item, attempt.specification, corrected)
             if evidence.verdict in PASSES:
