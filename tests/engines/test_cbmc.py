@@ -34,11 +34,15 @@ HEARTBEAT = """#include <stdlib.h>
 void harness(void) {
     INPUT(size_t, received);
     INPUT(size_t, space);
+    INPUT(uint8_t, high);
+    INPUT(uint8_t, low);
     REQUIRE(0 < received && received <= 16384, "a record holds at most 16 KB");
     REQUIRE(2 + UINT16_MAX <= space && space <= 100000, "the response has room for any length");
     unsigned char *request = malloc(received);
     unsigned char *response = malloc(space);
     REQUIRE(request != NULL && response != NULL, "there is enough memory");
+    request[0] = high;
+    if (received > 1) request[1] = low;
     CHECK(heartbeat(request, received, response) <= received, "the response is not longer");
 }"""
 
@@ -94,7 +98,7 @@ async def test_does_not_guess_the_type_of_a_function(verify: Verify) -> None:
     specification = HEARTBEAT.replace("#include <stdlib.h>\n", "")
     evidence = await verify("cbmc", ("heartbleed.c", "heartbeat"), specification)
     assert evidence.verdict is Verdict.ERROR
-    assert evidence.log.startswith("specification:6: function 'malloc' is not declared")
+    assert evidence.log.startswith("specification:8: function 'malloc' is not declared")
 
 
 async def test_knows_the_functions_of_the_standard_library(verify: Verify) -> None:
