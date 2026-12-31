@@ -32,7 +32,7 @@ from theophrastus.models import create_model
 from theophrastus.sandbox import Sandbox
 from theophrastus.service import NotFoundError, Service, Submission
 from theophrastus.settings import Settings
-from theophrastus.sources import SourceError, collect, fetch_github
+from theophrastus.sources import MAX_FILES, SourceError, collect, fetch_github
 from theophrastus.store import Store
 
 _STATIC = Path(__file__).parent / "static"
@@ -152,7 +152,7 @@ async def delete_project(project_id: str, service: Current) -> None:
     await service.delete(project_id)
 
 
-@router.post("/runs", status_code=201)
+@router.post("/runs", status_code=201, form_limits={"max_files": MAX_FILES})
 async def start_run(
     request: Request,
     service: Current,

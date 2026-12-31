@@ -217,7 +217,7 @@ def _print_property(item: Property) -> None:
     print(f"\n{_coloured(item.verdict)}  {item.title}  ({item.target.path}:{item.target.symbol})")
     if item.decisive:
         _print_evidence(item.decisive.evidence, "    ", heading=False)
-    for assumption in report.added_restrictions(item):
+    for assumption in item.added_restrictions:
         print(f"    Violated without: {assumption.condition}")
     if item.fix:
         print(f"    A correction passes the same specification: {item.fix.explanation}")

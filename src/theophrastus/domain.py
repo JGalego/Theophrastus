@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class Verdict(StrEnum):
@@ -192,9 +192,25 @@ class Property(BaseModel):
         ranked = conclusive or self.attempts
         return ranked[-1] if ranked else None
 
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def verdict(self) -> Verdict | None:
         return self.decisive.evidence.verdict if self.decisive else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def added_restrictions(self) -> list[Assumption]:
+        """What a pass assumes that an earlier, violated specification did not."""
+        if self.decisive is None or self.verdict not in PASSES:
+            return []
+        violated = [
+            {assumption.condition for assumption in attempt.evidence.assumptions}
+            for attempt in self.attempts[: self.attempts.index(self.decisive)]
+            if attempt.evidence.verdict is Verdict.COUNTEREXAMPLE
+        ]
+        if not violated:
+            return []
+        return [a for a in self.decisive.evidence.assumptions if a.condition not in violated[-1]]
 
 
 class Question(BaseModel):

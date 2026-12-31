@@ -63,6 +63,7 @@ async def test_runs_a_submission_from_upload_to_bundle(tmp_path: Path) -> None:
         assert run["status"] == "completed"
         [project] = (await client.get("/api/projects")).json()
         assert project["runs"][0]["verdicts"] == {"counterexample": 1}
+        assert "'verdict': 'counterexample'" in str(run["properties"])
 
         text = (await client.get(f"/api/runs/{run['id']}/report.md")).text
         assert "**COUNTEREXAMPLE**" in text
@@ -112,6 +113,14 @@ async def test_reports_a_failing_model_instead_of_inventing_results(tmp_path: Pa
     assert run["status"] == "failed"
     assert run["error"]
     assert run["properties"] == []
+
+
+async def test_accepts_large_folders(tmp_path: Path) -> None:
+    files = [("files", (f"project/{number}.c", "int value;")) for number in range(1100)]
+    async with serve(tmp_path, ScriptedModel([])) as client:
+        reply = await client.post("/api/runs", data={"objective": "Any"}, files=files)
+        run = await finished(client, reply.json()["id"])
+        assert len((await client.get(f"/api/runs/{run['id']}/sources")).json()) == len(files)
 
 
 async def test_renames_and_deletes_a_project(tmp_path: Path) -> None:

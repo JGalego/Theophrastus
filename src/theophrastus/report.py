@@ -14,7 +14,6 @@ from theophrastus import __version__
 from theophrastus.domain import (
     PASSES,
     VERDICT_MEANING,
-    Assumption,
     Attempt,
     Evidence,
     Language,
@@ -50,21 +49,6 @@ def summary(run: Run) -> str:
         return "No property was verified."
     parts = [f"{counts[v]} {label(v)}" for v in [*Verdict, None] if counts[v]]
     return f"{plural(len(run.properties), 'property')} examined. {', '.join(parts)}."
-
-
-def added_restrictions(item: Property) -> list[Assumption]:
-    """Returns what a pass assumes that an earlier, violated specification did not."""
-    decisive = item.decisive
-    if decisive is None or decisive.evidence.verdict not in PASSES:
-        return []
-    earlier = [
-        {assumption.condition for assumption in attempt.evidence.assumptions}
-        for attempt in item.attempts[: item.attempts.index(decisive)]
-        if attempt.evidence.verdict is Verdict.COUNTEREXAMPLE
-    ]
-    if not earlier:
-        return []
-    return [a for a in decisive.evidence.assumptions if a.condition not in earlier[-1]]
 
 
 def markdown(run: Run, project: str, origin: str) -> str:
@@ -134,11 +118,11 @@ def _property(item: Property) -> Iterator[str]:
         return
     yield decisive.evidence.reason
     yield from _evidence(decisive.evidence)
-    if restrictions := added_restrictions(item):
+    if item.added_restrictions:
         yield (
             "**The property is violated without these restrictions**, which were added after the "
             "engine found a counterexample:\n\n"
-            + "\n".join(f"- `{assumption.condition}`" for assumption in restrictions)
+            + "\n".join(f"- `{assumption.condition}`" for assumption in item.added_restrictions)
         )
     if decisive.diagnosis:
         yield f"### Diagnosis\n\n{decisive.diagnosis}\n\n_Written by the model._"
