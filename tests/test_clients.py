@@ -5,6 +5,7 @@ import sys
 import threading
 import zipfile
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -67,14 +68,19 @@ def server(tmp_path: Path) -> Iterator[str]:
 
 
 @pytest.fixture
-def command(server: str, monkeypatch: pytest.MonkeyPatch) -> Command:
+def local(monkeypatch: pytest.MonkeyPatch) -> Command:
     def run(*arguments: str) -> int:
-        monkeypatch.setattr(sys, "argv", ["theophrastus", "--server", server, *arguments])
+        monkeypatch.setattr(sys, "argv", ["theophrastus", *arguments])
         with pytest.raises(SystemExit) as exit_:
             cli.main()
         return int(exit_.value.code or 0)
 
     return run
+
+
+@pytest.fixture
+def command(server: str, local: Command) -> Command:
+    return partial(local, "--server", server)
 
 
 def test_command_line(command: Command, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
@@ -118,8 +124,32 @@ async def test_mcp_tools(server: str) -> None:
             assert "INPUT(type, name)" in str(guide.content)
 
 
+def test_check(
+    local: Command,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The specification lies next to the code and paths are relative to the working directory."""
+    monkeypatch.chdir(tmp_path)
+    folder = Path("project", "src")
+    folder.mkdir(parents=True)
+    (folder / "average.c").write_text(Path(SOURCE).read_text())
+    (folder / "average.spec.c").write_text(AVERAGE)
+    arguments = ["check", "--project", "project", "cbmc", "project/src/average.c", "average"]
+    assert local(*arguments, "project/src/average.spec.c") == cli.UNSATISFIED
+    output = capsys.readouterr().out
+    assert "mean = " in output
+    assert "Running the compiled code with these inputs reproduced it." in output
+    assert local("check", "cbmc", SOURCE, "average") == cli.FAILURE
+    assert "is not inside" in capsys.readouterr().err
+
+
 def test_continuous_integration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    local: Command,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     source = (EXAMPLES / "c" / "moving_average.c").read_text()
     (tmp_path / "average.c").write_text(
@@ -131,15 +161,10 @@ def test_continuous_integration(
         'symbol = "average"\nspecification = "average.spec.c"\nexpect = "proven"\n'
     )
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["theophrastus", "ci", "--junit", "junit.xml"])
-    with pytest.raises(SystemExit) as passed:
-        cli.main()
-    assert passed.value.code == cli.SUCCESS
+    assert local("ci", "--junit", "junit.xml") == cli.SUCCESS
     assert "PROVEN" in Path("junit.xml").read_text()
 
     (tmp_path / "average.c").write_text(source)
-    with pytest.raises(SystemExit) as failed:
-        cli.main()
-    assert failed.value.code == cli.UNSATISFIED
+    assert local("ci", "--junit", "junit.xml") == cli.UNSATISFIED
     assert "Expected PROVEN." in capsys.readouterr().out
     assert "<failure" in Path("junit.xml").read_text()

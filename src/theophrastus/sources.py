@@ -59,9 +59,10 @@ class SourceTree(Mapping[str, str]):
         return len(self._files)
 
 
-def collect(uploads: Iterable[tuple[str, bytes]]) -> SourceTree:
+def collect(uploads: Iterable[tuple[str, bytes]], *, keep_root: bool = False) -> SourceTree:
     """Builds a tree from named files, expanding any archives among them.
 
+    A folder that contains everything is dropped from the paths unless `keep_root` is set.
     Credentials, version control data, dependencies and binary files are left out.
     """
     files: dict[str, str] = {}
@@ -78,7 +79,9 @@ def collect(uploads: Iterable[tuple[str, bytes]]) -> SourceTree:
             )
     if not files:
         raise SourceError("The submission contains no usable files.")
-    return SourceTree(_without_specifications(_without_common_root(files)))
+    if not keep_root:
+        files = _without_common_root(files)
+    return SourceTree(_without_specifications(files))
 
 
 async def fetch_github(url: str, client: httpx.AsyncClient) -> tuple[SourceTree, str]:

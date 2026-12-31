@@ -14,11 +14,20 @@ def read_directory(path: Path) -> SourceTree:
         return collect([(path.name, path.read_bytes())])
     files = _tracked(path) or [file for file in path.rglob("*") if file.is_file()]
     root = path.resolve()
-    return collect(
+    named = (
         (file.relative_to(path).as_posix(), file.read_bytes())
         for file in files
         if file.is_file() and file.resolve().is_relative_to(root)
     )
+    return collect(named, keep_root=True)
+
+
+def path_within(file: Path, root: Path) -> str:
+    """Returns the name a file has in the tree that `read_directory` builds from `root`."""
+    try:
+        return file.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError as error:
+        raise SourceError(f"{file} is not inside {root.resolve()}.") from error
 
 
 def _tracked(path: Path) -> list[Path]:

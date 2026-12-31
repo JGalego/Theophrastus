@@ -24,11 +24,11 @@ from theophrastus.domain import (
 )
 from theophrastus.engines import create_engines
 from theophrastus.engines.base import Task
-from theophrastus.local import read_directory
+from theophrastus.local import path_within, read_directory
 from theophrastus.mcp_server import create_mcp_server
 from theophrastus.sandbox import Sandbox, SandboxError
 from theophrastus.settings import Settings
-from theophrastus.sources import MANIFEST, SourceError
+from theophrastus.sources import MANIFEST, SourceError, SourceTree
 
 SUCCESS, UNSATISFIED, FAILURE = 0, 1, 2
 _COLOURS = {
@@ -46,7 +46,8 @@ def main() -> None:
     try:
         sys.exit(arguments.command(arguments))
     except (ClientError, SourceError, SandboxError, ci.ManifestError) as error:
-        sys.exit(f"theophrastus: {error}")
+        print(f"theophrastus: {error}", file=sys.stderr)
+        sys.exit(FAILURE)
     except KeyboardInterrupt:
         sys.exit(130)
 
@@ -150,13 +151,20 @@ async def _mcp(client: Client, _: Arguments) -> int:
 async def _check(arguments: Arguments) -> int:
     settings = Settings()
     engine = create_engines(Sandbox(settings))[arguments.engine]
-    sources = read_directory(arguments.project)
+    file, root, specification = arguments.file, arguments.project, arguments.specification
+    # A specification kept next to the code is not part of the code.
+    files = {
+        path: text
+        for path, text in read_directory(root).items()
+        if specification is None or (root / path).resolve() != specification.resolve()
+    }
+    sources = SourceTree(files)
     task = Task(
         sources=sources,
         code=CodeMap(sources),
-        target=Target(path=arguments.file, symbol=arguments.symbol),
+        target=Target(path=path_within(file, root), symbol=arguments.symbol),
         concern=Concern(arguments.concern),
-        specification=arguments.specification.read_text() if arguments.specification else "",
+        specification=specification.read_text() if specification else "",
         timeout=settings.engine_timeout,
     )
     evidence = await engine.verify(task)
@@ -227,6 +235,12 @@ def _print_evidence(evidence: Evidence, indent: str, *, heading: bool = True) ->
     if heading:
         print(f"{indent}{_coloured(evidence.verdict)}")
     print(f"{indent}{evidence.reason}")
+    if example := evidence.counterexample:
+        for step in example.steps:
+            values = ", ".join(f"{name} = {value}" for name, value in step.values.items())
+            print(f"{indent}    {step.label}: {values}")
+        if example.replayed:
+            print(f"{indent}Running the compiled code with these inputs reproduced it.")
     for assumption in evidence.assumptions:
         print(f"{indent}Assumes ({assumption.kind}): {assumption.condition}")
     for limitation in evidence.limitations:
@@ -324,7 +338,7 @@ def _parser() -> argparse.ArgumentParser:
         "check", "run one engine on your own specification", lambda a: asyncio.run(_check(a))
     )
     check.add_argument("engine", choices=names)
-    check.add_argument("file", help="path of the file that defines the target")
+    check.add_argument("file", type=Path, help="file that defines the target")
     check.add_argument("symbol", help="function or module to verify")
     check.add_argument("specification", type=Path, nargs="?", help="left out if in the sources")
     check.add_argument("--project", type=Path, default=Path(), help="root of the sources")
