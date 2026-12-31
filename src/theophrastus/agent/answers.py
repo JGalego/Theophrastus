@@ -19,7 +19,7 @@ class Selection(BaseModel):
 class PlannedProperty(BaseModel):
     title: Text = Field(description="At most eight words")
     statement: Text = Field(description="One precise sentence that is either true or false")
-    unit: str = Field(description="Identifier of the function or module it is about")
+    unit: str = Field(description="Identifier of the one function or module it is about")
     concern: Concern
     engine: str = Field(description="Name of the most suitable engine")
     priority: Priority
