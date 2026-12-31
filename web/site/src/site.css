@@ -214,8 +214,8 @@ h2 {
   white-space: nowrap;
 }
 
-.commands [aria-label="Copy"] .lucide-check,
-.commands [aria-label="Copied"] .lucide-copy {
+[aria-label="Copy"] .lucide-check,
+[aria-label="Copied"] .lucide-copy {
   display: none;
 }
 
@@ -326,6 +326,24 @@ footer {
   background: none;
 }
 
+.added {
+  color: var(--accent);
+}
+
+.removed {
+  color: var(--danger);
+}
+
+.draft {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
 .challenge {
   display: flex;
   flex-wrap: wrap;
@@ -354,6 +372,10 @@ article h2 {
 }
 
 @media (max-width: 52rem) {
+  nav {
+    gap: 1.25rem;
+  }
+
   nav .label {
     display: none;
   }
@@ -385,5 +407,11 @@ article h2 {
     display: grid;
     gap: 0.5rem;
     padding-left: 1.25rem;
+  }
+}
+
+@media (max-width: 26rem) {
+  .home .name {
+    display: none;
   }
 }

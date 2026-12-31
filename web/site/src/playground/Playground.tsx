@@ -8,6 +8,7 @@ import type { Evidence, Run } from "../../../shared/types";
 import { BreakIt } from "./BreakIt";
 import { engine, stopEngine } from "./engine";
 import { EXAMPLES, type Example, slug } from "./examples";
+import { isolate } from "./isolation";
 import { type LocalModel, loadModel, MODELS } from "./model";
 import { RunView } from "./RunView";
 
@@ -23,8 +24,12 @@ export function Playground() {
     () => location.hash,
     () => "",
   );
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    isolate().finally(() => setReady(true));
+  }, []);
   const example = EXAMPLES.find((candidate) => `#${slug(candidate)}` === hash) ?? EXAMPLES[0];
-  return <Challenge key={example.name} example={example} />;
+  return ready && <Challenge key={example.name} example={example} />;
 }
 
 function Challenge({ example }: { example: Example }) {
@@ -32,12 +37,14 @@ function Challenge({ example }: { example: Example }) {
   const [specification, setSpecification] = useState(example.specification.trim());
   const [objective, setObjective] = useState(example.objective);
   const [byModel, setByModel] = useState(false);
-  const [model, setModel] = useState<LocalModel>(MODELS[1]);
+  const [model, setModel] = useState<LocalModel>(MODELS[0]);
   const [chosen, setChosen] = useState("");
   const [evidence, setEvidence] = useState<Evidence>();
   const [run, setRun] = useState<Run>();
   const [stale, setStale] = useState(false);
   const [status, setStatus] = useState("");
+  /** What the model is writing. */
+  const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
   const task = useRef<AbortController>(undefined);
 
@@ -58,6 +65,7 @@ function Challenge({ example }: { example: Example }) {
     setEvidence(undefined);
     setRun(undefined);
     setProblem("");
+    setDraft("");
     setStale(false);
   }
 
@@ -95,12 +103,11 @@ function Challenge({ example }: { example: Example }) {
 
   const investigate = () =>
     perform(async (signal) => {
-      const chat = await loadModel(model, signal, (share) =>
-        setStatus(share < 1 ? `Downloading the model, ${Math.floor(share * 100)}%` : "Starting"),
-      );
+      const chat = await loadModel(model, signal, setDraft);
       const report = (message: string, update: Run) => {
         if (signal.aborted) return;
         setStatus(message);
+        setDraft("");
         setRun(update);
       };
       await engine().investigate(design, objective, proxy(chat), proxy(report));
@@ -220,6 +227,7 @@ function Challenge({ example }: { example: Example }) {
               The engine has the last word.
             </p>
           )}
+          {status && draft && <pre className="draft">{draft}</pre>}
           <div className={stale ? "stale" : ""} aria-live="polite">
             {problem && <p>{problem}</p>}
             {evidence && (

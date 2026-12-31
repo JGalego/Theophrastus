@@ -1,3 +1,4 @@
+import { Editor } from "../../../shared/Editor";
 import { EvidenceView } from "../../../shared/EvidenceView";
 import type { Property, Run } from "../../../shared/types";
 import { VerdictLabel } from "../../../shared/VerdictLabel";
@@ -37,7 +38,7 @@ function PropertyView({ property }: { property: Property }) {
           <EvidenceView evidence={decisive.evidence} />
           <details>
             <summary>Specification by the model</summary>
-            <pre>{decisive.specification}</pre>
+            <Editor label="Specification by the model" value={decisive.specification} />
           </details>
         </>
       )}
@@ -58,7 +59,7 @@ function PropertyView({ property }: { property: Property }) {
         <details open>
           <summary>Proposed correction</summary>
           <p>{property.fix.explanation}</p>
-          <pre>{property.fix.patch}</pre>
+          <Patch text={property.fix.patch} />
           <p>
             With this change: <VerdictLabel verdict={property.fix.evidence.verdict} />{" "}
             {property.fix.evidence.reason}
@@ -66,5 +67,19 @@ function PropertyView({ property }: { property: Property }) {
         </details>
       )}
     </article>
+  );
+}
+
+function Patch({ text }: { text: string }) {
+  const kinds: Record<string, string> = { "+": "added", "-": "removed" };
+  return (
+    <pre>
+      {text.split("\n").map((line, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the lines never change their order
+        <span key={index} className={kinds[line.charAt(0)]}>
+          {`${line}\n`}
+        </span>
+      ))}
+    </pre>
   );
 }

@@ -1,17 +1,12 @@
 /** Language models that run in the browser through llama.cpp. */
 
-import type { Wllama } from "@wllama/wllama";
+import type { ChatCompletionParams, Wllama } from "@wllama/wllama";
 import wasm from "@wllama/wllama/esm/wasm/wllama.wasm?url";
 
 const CONTEXT = 8192;
+const LONGEST_ANSWER = 1500;
 
 export const MODELS = [
-  {
-    name: "Qwen3.5 0.8B",
-    repo: "unsloth/Qwen3.5-0.8B-GGUF",
-    file: "Qwen3.5-0.8B-Q4_K_M.gguf",
-    size: "0.5 GB",
-  },
   {
     name: "Qwen3.5 2B",
     repo: "unsloth/Qwen3.5-2B-GGUF",
@@ -30,11 +25,11 @@ export type LocalModel = (typeof MODELS)[number];
 
 let current: { model: LocalModel; runtime: Wllama } | undefined;
 
-/** Loads a model, which is downloaded once and then kept by the browser. */
+/** Loads a model, which the browser downloads once. `report` receives the progress in words. */
 export async function loadModel(
   model: LocalModel,
   signal: AbortSignal,
-  progress: (share: number) => void,
+  report: (progress: string) => void,
 ): Promise<(request: string) => Promise<string>> {
   if (current?.model !== model) {
     await current?.runtime.exit();
@@ -44,17 +39,26 @@ export async function loadModel(
     await runtime.loadModelFromHF(model, {
       n_ctx: CONTEXT,
       signal,
-      progressCallback: ({ loaded, total }) => progress(loaded / total),
+      progressCallback: ({ loaded, total }) =>
+        report(`Downloading the model, ${Math.floor((loaded / total) * 100)}%`),
     });
     current = { model, runtime };
   }
   const { runtime } = current;
   return async (request) => {
-    const reply = await runtime.createChatCompletion({
-      ...JSON.parse(request),
+    let content = "";
+    const parameters: ChatCompletionParams = JSON.parse(request);
+    const stream = await runtime.createChatCompletion({
+      ...parameters,
+      stream: true,
+      max_tokens: LONGEST_ANSWER,
       chat_template_kwargs: { enable_thinking: false },
       abortSignal: signal,
     });
-    return JSON.stringify(reply);
+    for await (const { choices } of stream) {
+      content += choices[0]?.delta.content ?? "";
+      report(content);
+    }
+    return JSON.stringify({ choices: [{ message: { content } }] });
   };
 }

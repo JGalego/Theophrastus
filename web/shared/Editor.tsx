@@ -16,18 +16,20 @@ const MARKED = Decoration.line({ class: "marked" });
 interface Props {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  /** Left out if the text is only shown. */
+  onChange?: (value: string) => void;
   /** The line to draw attention to. */
   line?: number;
 }
 
 export function Editor({ label, value, onChange, line }: Props) {
+  const editable = onChange !== undefined;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const mark = useRef(new Compartment());
-  const edited = useRef(onChange);
+  const edited = useRef<(text: string) => void>(undefined);
   edited.current = (text) => {
-    if (text !== value) onChange(text);
+    if (text !== value) onChange?.(text);
   };
 
   useEffect(() => {
@@ -40,15 +42,16 @@ export function Editor({ label, value, onChange, line }: Props) {
         StreamLanguage.define(verilog),
         syntaxHighlighting(COLOURS),
         EditorView.contentAttributes.of({ "aria-label": label }),
+        EditorView.editable.of(editable),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) edited.current(update.state.doc.toString());
+          if (update.docChanged) edited.current?.(update.state.doc.toString());
         }),
         mark.current.of([]),
       ],
     });
     view.current = editor;
     return () => editor.destroy();
-  }, [label]);
+  }, [label, editable]);
 
   useEffect(() => {
     const editor = view.current;
