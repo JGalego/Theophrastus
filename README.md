@@ -92,7 +92,7 @@ Theophrastus chooses for you. Each engine runs from a pinned container image tha
 
 ## Quick start
 
-You need Docker, [uv](https://docs.astral.sh/uv/) and a model server such as [Ollama](https://ollama.com).
+You need Docker, [uv](https://docs.astral.sh/uv/), [npm](https://nodejs.org) for the web application and a model server such as [Ollama](https://ollama.com). With [Docker Compose](https://jgalego.github.io/Theophrastus/docs/installation/#with-docker-only), Docker is enough.
 
 ```shell
 uv tool install git+https://github.com/JGalego/Theophrastus
@@ -135,7 +135,7 @@ ollama pull qwen3.6:27b
 theophrastus serve
 ```
 
-Then ask your question in another:
+Open <http://127.0.0.1:8080> or ask your question in another terminal:
 
 ```shell
 theophrastus verify ./src "Show that the parser never reads out of bounds, whatever the input."
@@ -184,8 +184,7 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
 | Autonomous investigation | 🟡 Works in tests with a scripted model. In a first trial, a 4B model on a laptop without a GPU found the overflow above by itself. Larger projects are untested. |
 | Playground in the browser | 🟢 Checks Verilog against your specification, tested end to end |
-| Web interface | 🟡 In progress |
-| Server image | ⚪ Planned |
+| Web application and server image | 🟢 Works, tested end to end with a scripted model |
 
 The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.
 
