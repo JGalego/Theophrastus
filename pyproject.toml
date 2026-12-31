@@ -1,0 +1,57 @@
+[project]
+name = "theophrastus"
+version = "0.1.0"
+description = "Open-source, self-hosted, autonomous formal verification of C, C++, Rust and Verilog"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170",
+    "httpx>=0.29",
+    "mcp>=2.4",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "python-multipart>=0.0.37",
+    "tree-sitter>=0.27",
+    "tree-sitter-c>=0.24",
+    "tree-sitter-cpp>=0.23",
+    "tree-sitter-rust>=0.24",
+    "tree-sitter-systemverilog>=0.5",
+    "uvicorn>=0.58",
+]
+
+[project.scripts]
+theophrastus = "theophrastus.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["src/theophrastus/static"]
+
+[dependency-groups]
+dev = ["mypy", "pytest", "pytest-xdist", "ruff"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "A", "ANN", "ARG", "ASYNC", "B", "C4", "E", "F", "I", "N", "PL", "PTH", "RET", "RUF", "S",
+    "SIM", "UP", "W",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/theophrastus/domain.py" = ["S105"]
+"tests/*" = ["PLR2004", "S101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+testpaths = ["tests"]
+markers = ["engine: runs a real verification engine in the sandbox"]
