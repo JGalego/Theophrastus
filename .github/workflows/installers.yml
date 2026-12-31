@@ -38,13 +38,15 @@ jobs:
         run: irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
       - run: echo ~/.local/bin >> "$GITHUB_PATH"
       - run: |
-          theophrastus engines list
+          theophrastus --version
           theophrastus serve &
-          curl --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/health
-          curl --silent http://127.0.0.1:8080/ | grep Theophrastus
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/health
+          curl --fail --silent http://127.0.0.1:8080/ | grep Theophrastus
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
       - run: uv run pytest -m "not engine"
       - if: runner.os == 'Linux'
-        run: uv run pytest tests/engines/test_cbmc.py
+        run: |
+          theophrastus engines list
+          uv run pytest tests/engines/test_cbmc.py
