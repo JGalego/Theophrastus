@@ -187,47 +187,37 @@ async def test_refuses_several_clocks(page: Page) -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "source", "unit", "engine", "specification", "fixed"),
+    ("path", "source", "unit", "specification", "fixed"),
     [
-        ("design.v", FIFO, "fifo_level", "sby", LEVEL, FIXED["fifo_level.v"]),
+        ("design.v", FIFO, "fifo_level", LEVEL, FIXED["fifo_level.v"]),
+        (
+            "transfer.cpp",
+            example("cpp/transfer.cpp"),
+            "transfer",
+            TRANSFER,
+            example("cpp/transfer.cpp").replace(
+                "    std::uint32_t remaining",
+                "    if (&from == &to) return true;\n    std::uint32_t remaining",
+            ),
+        ),
         (
             "heartbleed.c",
-            example("c/heartbleed.c"),
+            example("c/heartbleed.c") + "int unrelated(void) { return 0; }\n",
             "heartbeat",
-            "cbmc",
             HEARTBEAT,
             example("c/heartbleed.c").replace(
                 "    memcpy(", "    if (length > received) return 0;\n    memcpy("
             ),
         ),
     ],
-    ids=["verilog", "c"],
+    ids=["verilog", "cpp", "c"],
 )
 async def test_investigates_with_the_model_of_the_visitor(  # noqa: PLR0913, PLR0917
-    page: Page, path: str, source: str, unit: str, engine: str, specification: str, fixed: str
+    page: Page, path: str, source: str, unit: str, specification: str, fixed: str
 ) -> None:
-    planned = {
-        "understanding": "Counts entries.",
-        "properties": [
-            {
-                "title": "Never too full",
-                "statement": "The level never exceeds eight.",
-                "concern": "safety",
-                "unit": f"{path}:{unit}",
-                "engine": engine,
-                "requested": True,
-                "quote": "",
-                "source": "",
-                "priority": "high",
-                "priority_reason": "Entries would be lost.",
-            }
-        ],
-        "questions": [],
-        "exclusions": [],
-    }
     code = iter([specification, fixed])
     forms = {
-        "Plan": planned,
+        "Choice": {"unit": f"{path}:{unit}"},
         "Diagnosis": {"explanation": "x", "cause": "defect_in_code", "advice": ""},
         "Explanation": {"explanation": "Checks whether there is room."},
     }
@@ -235,10 +225,7 @@ async def test_investigates_with_the_model_of_the_visitor(  # noqa: PLR0913, PLR
     async def chat(request: str) -> str:
         form = json.loads(request).get("response_format")
         if form:
-            schema = form["json_schema"]["schema"]
-            if schema["title"] == "Plan":
-                assert schema["properties"]["properties"]["maxItems"] == 1
-            answer = json.dumps(forms[schema["title"]])
+            answer = json.dumps(forms[form["json_schema"]["schema"]["title"]])
         else:
             answer = f"```\n{next(code)}\n```"
         return json.dumps({"choices": [{"message": {"content": answer}}]})
@@ -254,6 +241,7 @@ async def test_investigates_with_the_model_of_the_visitor(  # noqa: PLR0913, PLR
     run = updates[-1]
     assert run.status is RunStatus.COMPLETED, run.error
     [item] = run.properties
+    assert (item.statement, item.target.symbol) == ("Can it overflow?", unit)
     assert item.verdict is Verdict.COUNTEREXAMPLE
     assert item.fix is not None
     assert item.fix.evidence.verdict is Verdict.PROVEN

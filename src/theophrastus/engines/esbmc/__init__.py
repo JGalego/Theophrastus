@@ -5,8 +5,9 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, override
 
+from theophrastus.analysis import Unit
 from theophrastus.domain import (
     Assumption,
     Check,
@@ -26,6 +27,7 @@ from theophrastus.engines.c_family import (
     Workspace,
     check_lines,
     directives,
+    outline,
     prepare,
     replay,
     vocabulary,
@@ -83,6 +85,10 @@ class Esbmc(Engine):
     )
     homepage = "https://github.com/esbmc/esbmc"
     licence = "Apache-2.0"
+
+    @override
+    def outline(self, unit: Unit) -> str:
+        return outline(unit)
 
     async def _verify(self, task: Task) -> Evidence:
         assumptions = [*audit(task), PLATFORM]

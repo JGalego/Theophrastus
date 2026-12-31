@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from theophrastus.agent import prompts
 from theophrastus.agent.answers import (
+    Choice,
     Diagnosis,
     Explanation,
     FileName,
@@ -55,6 +56,12 @@ _DEFAULT_ENGINES = {
     Language.LEAN: "lean",
 }
 _ALTERNATIVES = {"cbmc": "esbmc", "esbmc": "cbmc", "verus": "kani"}
+_UNDECIDED = (Verdict.INCONCLUSIVE, Verdict.UNSUPPORTED)
+"""An error says that no specification was usable, and a narrower property does not help then."""
+_UNCORRECTED = (
+    "No correction passed the specification. Check that it asks for what you meant, because the "
+    "mistake can also be there."
+)
 _ORDER = list(Priority)
 
 type Report = Callable[[str, str | None], None]
@@ -91,15 +98,16 @@ class Investigation:
         if not self._context.code.units:
             await self._implement()
         units = self._context.code.units
-        languages = ", ".join(sorted(self._context.code.languages))
-        self._report(f"Found {plural(len(units), 'unit')} in {languages}.", None)
+        paths = {unit.path for unit in units}
+        place = plural(len(paths), "file") if len(paths) > 1 else "".join(paths)
+        self._report(f"Found {plural(len(units), 'unit')} in {place}.", None)
         existing = [_existing(unit) for unit in units if unit.engine]
         self._run.properties += existing
         for item in existing:
             await self._settle(item)
-        planned = await self._plan([unit for unit in units if not unit.engine])
+        plan = self._restate if self._settings.properties == 1 else self._plan
+        planned = await plan([unit for unit in units if not unit.engine])
         self._run.properties += planned
-        self._report(f"Planned {plural(len(planned), 'property')}.", None)
         for item in planned:
             await self._settle(item)
 
@@ -118,6 +126,32 @@ class Investigation:
         path = name.path if language_of(name.path) else "main.c"
         self.sources = SourceTree({**self.sources, path: await self._model.code(prompt)})
         self._context = Context(self._settings.model_context, self.sources, self._run.documents)
+
+    async def _restate(self, units: list[Unit]) -> list[Property]:
+        """Takes the objective as the property, which leaves a small model less to get wrong."""
+        if not units:
+            return []
+        objective, unit = self._run.objective, units[0]
+        if len(units) > 1:
+            self._report("Choosing what to verify.", None)
+            names = [identifier(unit) for unit in units]
+            source = self._context.source(units)
+            prompt = prompts.CHOOSE.format(objective=objective, source=source)
+            choice = await self._model.answer(prompt, Choice.among(names))
+            unit = next(self._resolve([choice.unit], units), unit)
+        return [
+            Property(
+                title=unit.name,
+                statement=objective,
+                concern=Concern.CORRECTNESS,
+                engine=self._default_engine(unit.language),
+                target=unit.target,
+                origin="requested",
+                basis=Basis(quote=objective, source="The objective"),
+                priority=Priority.HIGH,
+                priority_reason="The objective asks for it.",
+            )
+        ]
 
     async def _plan(self, units: list[Unit]) -> list[Property]:
         if not units:
@@ -144,7 +178,11 @@ class Investigation:
                 source=context.source(chosen),
                 limit=self._settings.properties,
             ),
-            Plan.limited(self._settings.properties),
+            Plan.limited(
+                self._settings.properties,
+                [identifier(unit) for unit in chosen],
+                [engine.name for engine in available],
+            ),
         )
         self._run.understanding = plan.understanding
         self._run.questions = [
@@ -161,6 +199,7 @@ class Investigation:
                 self._run.exclusions.append(Exclusion(subject=proposal.title, reason=reason))
             else:
                 planned.append(self._property(proposal, unit))
+        self._report(f"Planned {plural(len(planned), 'property')}.", None)
         return sorted(planned, key=lambda item: _ORDER.index(item.priority))
 
     def _resolve(self, names: Iterable[str], units: list[Unit]) -> Iterator[Unit]:
@@ -179,8 +218,9 @@ class Investigation:
         suitable = engine is not None and (
             unit.language in engine.languages or engine.name == "lean"
         )
-        name = proposal.engine if suitable else _DEFAULT_ENGINES[unit.language]
-        if proposal.concern is Concern.CONCURRENCY and unit.language in (Language.C, Language.CPP):
+        name = proposal.engine if suitable else self._default_engine(unit.language)
+        concurrent = proposal.concern is Concern.CONCURRENCY and "esbmc" in self._engines
+        if concurrent and unit.language in (Language.C, Language.CPP):
             name = "esbmc"
         # A quote only counts as the source of an intent if it really occurs somewhere.
         source = self._context.locate(proposal.quote)
@@ -196,6 +236,12 @@ class Investigation:
             priority_reason=proposal.priority_reason,
         )
 
+    def _default_engine(self, language: Language) -> str:
+        """A web page does not offer every engine."""
+        name = _DEFAULT_ENGINES[language]
+        offered = (e.name for e in self._engines.values() if language in e.languages)
+        return name if name in self._engines else next(offered)
+
     async def _settle(self, item: Property) -> None:
         item.status = "running"
         if item.origin == "existing":
@@ -205,7 +251,7 @@ class Investigation:
             await self._refine(item)
             if item.verdict is Verdict.COUNTEREXAMPLE:
                 await self._correct(item)
-            elif item.verdict not in PASSES and item.parent is None:
+            elif item.verdict in _UNDECIDED and item.parent is None:
                 await self._narrow(item)
         item.status = "done"
         verdict = str(item.verdict).replace("_", " ")
@@ -242,7 +288,7 @@ class Investigation:
             self._report(f"Running {engine.title}.", item.id)
             attempt = await self._attempt(item, specification)
             verdict = attempt.evidence.verdict
-            self._report(f"{engine.title}: {attempt.evidence.reason}", item.id)
+            self._report(attempt.evidence.reason, item.id)
             if verdict in PASSES:
                 problem = await self._review(item, attempt)
                 objections += bool(problem)
@@ -266,6 +312,7 @@ class Investigation:
             for attempt in item.attempts[-2:]
             if attempt.engine == engine.name
         )
+        outline = engine.outline(unit)
         return await self._model.code(
             prompts.SPECIFY.format(
                 guide=engine.guide,
@@ -275,6 +322,7 @@ class Investigation:
                 basis=_describe(item.basis),
                 documents=self._context.references(),
                 source=self._context.related(unit),
+                outline=prompts.OUTLINE.format(outline=outline) if outline else "",
                 history=history,
             )
         )
@@ -362,7 +410,7 @@ class Investigation:
                 title=proposal.title,
                 statement=proposal.statement,
                 concern=item.concern,
-                engine=_DEFAULT_ENGINES[unit.language],
+                engine=self._default_engine(unit.language),
                 target=item.target,
                 origin="narrowed",
                 priority=item.priority,
@@ -396,6 +444,8 @@ class Investigation:
                 self._report(str(error), item.id)
                 break
             corrected = self._replace(unit, answer)
+            if corrected[unit.path] == self.sources[unit.path]:
+                break
             evidence = await self._verify(item, attempt.specification, corrected)
             if evidence.verdict in PASSES:
                 broken = await self._regressions(item, corrected)
@@ -411,6 +461,7 @@ class Investigation:
                 result = describe_result(evidence)
             history = prompts.ATTEMPT.format(specification=answer, result=result, advice="")
         self._report("No correction passed the specification.", item.id)
+        attempt.evidence.limitations.append(_UNCORRECTED)
 
     def _replace(self, unit: Unit, answer: str) -> SourceTree:
         """Swaps one unit, ignoring anything else the answer contains."""

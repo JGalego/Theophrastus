@@ -5,10 +5,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from theophrastus.analysis import language_of, parse, text_of, walk
+from theophrastus.analysis import Unit, language_of, parse, text_of, walk
 from theophrastus.domain import Assumption, Counterexample, Evidence, Language
 from theophrastus.engines.base import Task
 from theophrastus.engines.harness import ENTRY
+from theophrastus.engines.signature import signature_of
 from theophrastus.sandbox import Sandbox
 
 HEADER = "theophrastus.h"
@@ -48,6 +49,8 @@ _REPLAY_VOCABULARY = f"""#include <stdbool.h>
     do {{ if (!(condition)) {{ puts("violated: " claim); exit(1); }} }} while (0)
 """
 
+_ARRAY_SIZE = 4
+
 PLATFORM = Assumption(
     kind="model",
     condition="64-bit little-endian Linux with a 32-bit int and a 64-bit long",
@@ -76,6 +79,36 @@ def vocabulary(assume: str, check: str) -> str:
 def directives(specification: str) -> dict[str, str]:
     """Reads options such as `// unwind: 9` from the specification."""
     return dict(_DIRECTIVE.findall(specification))
+
+
+def outline(unit: Unit) -> str:
+    """Declares the inputs of a function and calls it, or gives up on an unusual signature."""
+    signature = signature_of(unit)
+    if "::" in unit.name or any(p.form == "other" for p in signature.parameters):
+        return ""
+    lines, arguments, array = [], [], ""
+    for parameter in signature.parameters:
+        kind, name = parameter.kind, parameter.name
+        if parameter.form == "pointer" and (parameter.is_number or kind == "void"):
+            element = "unsigned char" if kind == "void" else kind
+            lines.append(f"INPUT_ARRAY({element}, {name}, {_ARRAY_SIZE});")
+            arguments.append(name)
+            array = name
+            continue
+        lines.append(f"INPUT({kind}, {name});")
+        if parameter.form != "value" and not parameter.constant:
+            lines.append(f"{kind} old_{name} = {name};")
+        if array and parameter.is_number:
+            limit = f"0 <= {name} && {name} <= {_ARRAY_SIZE}"
+            lines.append(f'BOUND({limit}, "{array} has {_ARRAY_SIZE} elements");')
+        arguments.append(f"&{name}" if parameter.form == "pointer" else name)
+        array = ""
+    call = f"{unit.name}({', '.join(arguments)});"
+    returned = signature.returned
+    lines.append(call if returned == "void" else f"{returned} result = {call}")
+    lines.append('CHECK(/* the property */, "the property in words");')
+    body = "".join(f"    {line}\n" for line in lines)
+    return f"void harness(void) {{\n{body}}}"
 
 
 def check_lines(task: Task) -> list[int]:

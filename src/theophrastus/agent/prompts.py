@@ -12,6 +12,14 @@ SELECT = """You prepare the formal verification of a codebase. Choose the units 
 
 Choose at most {limit} identifiers."""
 
+CHOOSE = """Choose the unit of a codebase that this property is about.
+
+Property: {objective}
+
+# Source
+
+{source}"""
+
 PLAN = """You plan the formal verification of a codebase. Decide which properties of which units are worth verifying and can realistically be verified. An engine will decide every property, so do not claim that anything holds.
 
 # Objective
@@ -60,8 +68,18 @@ Intent: {basis}
 # Source
 
 {source}
-{history}
-Answer with one fenced code block that holds the complete specification and nothing else."""
+{outline}{history}
+Answer with one fenced code block that holds the complete specification and nothing else. Do not explain your reasoning in comments."""
+
+OUTLINE = """
+# Start
+
+Complete this start with the property. Keep its other lines and do not copy the source.
+
+```
+{outline}
+```
+"""
 
 ATTEMPT = """
 # Previous attempt

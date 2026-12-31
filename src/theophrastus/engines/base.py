@@ -62,6 +62,10 @@ class Engine(ABC):
     def guide(self) -> str:
         return (self.directory / "guide.md").read_text(encoding="utf-8")
 
+    def outline(self, unit: Unit) -> str:  # noqa: ARG002
+        """The start of a specification for a unit, or nothing if its author has to begin."""
+        return ""
+
     @cached_property
     def image(self) -> str:
         """The image name. Its tag identifies the exact Dockerfile it was built from."""

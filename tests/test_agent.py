@@ -16,6 +16,7 @@ from theophrastus.agent.answers import (
     Plan,
     Review,
 )
+from theophrastus.analysis import CodeMap
 from theophrastus.domain import Run, Verdict
 from theophrastus.engines import create_engines
 from theophrastus.models import Model, UnfinishedError
@@ -149,17 +150,48 @@ async def test_asks_for_less_after_an_endless_specification() -> None:
     assert "Write a shorter specification." in model.prompts[2]
 
 
-async def test_never_upgrades_an_undecided_property() -> None:
+async def test_does_not_split_a_property_for_lack_of_a_specification() -> None:
     empty = 'void harness(void) { CHECK(1, "nothing"); }'
+    model = ScriptedModel([empty, empty, empty], plan("moving_average.c:average"))
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert item.verdict is Verdict.ERROR
+
+
+async def test_ignores_a_correction_that_changes_nothing() -> None:
+    [unit] = CodeMap({"a.c": example("c/moving_average.c")}).units
+    model = ScriptedModel(
+        [AVERAGE, unit.text],
+        plan("moving_average.c:average"),
+        Diagnosis(explanation="The sum overflows.", cause="defect_in_code", advice=""),
+    )
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert item.verdict is Verdict.COUNTEREXAMPLE
+    assert item.fix is None
+    assert "No correction passed" in item.attempts[0].evidence.limitations[-1]
+
+
+async def test_starts_the_specification_of_a_function() -> None:
+    model = ScriptedModel([SMALL_READINGS], plan("moving_average.c:average"), FAITHFUL)
+    await investigate(model, "c/moving_average.c")
+    assert "int result = average(first, second);" in model.prompts[1]
+
+
+async def test_never_upgrades_an_undecided_property() -> None:
+    vacuous = AVERAGE.replace("int mean", 'REQUIRE(first != first, "never");\n    int mean')
     narrow = Narrowing.model_validate(
         {"properties": [{"title": "Small readings", "statement": "It holds for small readings."}]}
     )
     model = ScriptedModel(
-        [empty, empty, empty, SMALL_READINGS], plan("moving_average.c:average"), narrow, FAITHFUL
+        [vacuous, vacuous, vacuous, SMALL_READINGS],
+        plan("moving_average.c:average"),
+        narrow,
+        FAITHFUL,
     )
     run, _ = await investigate(model, "c/moving_average.c")
     parent, part = run.properties
-    assert parent.verdict is Verdict.ERROR
+    assert parent.verdict is Verdict.INCONCLUSIVE
     assert [attempt.engine for attempt in parent.attempts] == ["cbmc", "esbmc"]
     assert part.verdict is Verdict.BOUNDED_PASS
     assert (part.origin, part.parent) == ("narrowed", parent.id)

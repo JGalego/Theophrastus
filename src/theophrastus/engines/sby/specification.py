@@ -13,6 +13,8 @@ from theophrastus.domain import Assumption, Language, Location
 from theophrastus.engines.base import SpecificationError, Task
 from theophrastus.engines.c_family import SPECIFICATION
 
+_CLOCK = re.compile(r"@\s*\(\s*((?:pos|neg)edge\s+\w+)")
+_RESET = re.compile(r"(?:\w*_)?a?(n)?(?:rst|reset)(_?n)?(?:_?i|_in)?", re.IGNORECASE)
 _WRAPPER = "module theophrastus_specification;\n"
 _DECLARATIONS = {"net_decl_assignment", "variable_decl_assignment", "param_assignment"}
 _LVALUES = {"net_lvalue", "variable_lvalue"}
@@ -107,13 +109,31 @@ def insert(task: Task) -> Design:
     return Design(files, unit.path, end + 2, len(added) + 1)
 
 
+def outline(unit: Unit) -> str:
+    """Tracks the first cycle and assumes a reset there if the names of the ports reveal one."""
+    clock = _CLOCK.search(unit.text)
+    if clock is None:
+        return "always @* assert (/* the property */);"
+    resets = sorted(filter(None, map(_RESET.fullmatch, _inputs(unit))), key=lambda m: m[0])
+    lines = ["started <= 1;"]
+    if resets:
+        inactive = "!" if any(resets[0].groups()) else ""
+        lines.append(f"if (!started) assume ({inactive}{resets[0][0]}); // starts in reset")
+    lines.append("if (started) assert (/* the property */);")
+    body = "".join(f"    {line}\n" for line in lines)
+    return f"reg started = 0;\nalways @({clock[1]}) begin\n{body}end"
+
+
 def _audit(specification: str, unit: Unit) -> None:
     """Rejects anything that could change the design instead of observing it."""
     root = parse(f"{_WRAPPER}{specification}\nendmodule", Language.VERILOG)
     declared = _declared(root)
     known = _identifiers(parse(unit.text, Language.VERILOG))
     if clash := sorted(declared & known):
-        raise SpecificationError(f"Choose names the module does not use: {', '.join(clash)}.")
+        raise SpecificationError(
+            f"The module already has {', '.join(clash)}. Read signals of the module directly, do "
+            "not repeat its code, and choose other names for signals of your own."
+        )
     for node in walk(root):
         if node.type in _FORBIDDEN:
             raise SpecificationError(f"A specification must not {_FORBIDDEN[node.type]}.")

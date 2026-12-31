@@ -21,7 +21,7 @@ An engine that passes without reaching a check has shown nothing. Theophrastus t
 
 | Kind | Example |
 | --- | --- |
-| Callers must ensure | The array is sorted. |
+| Callers must ensure | The array is sorted. Two accounts are different objects. |
 | Search limited to | At most eight elements. |
 | Replaced code | A library function whose source is missing. |
 | Engine model | Linux with a 32-bit `int`. |
@@ -36,7 +36,7 @@ A property was requested by you, added by Theophrastus, already in the sources, 
 
 ## Corrections
 
-After a counterexample, Theophrastus may propose a change as a patch. It only appears if the same specification passes with it and the other properties of that file still hold.
+After a counterexample, Theophrastus may propose a change as a patch. It only appears if the same specification passes with it and the other properties of that file still hold. If no correction passes, check that the specification asks for what you meant, because the mistake can also be there.
 
 ## The evidence
 

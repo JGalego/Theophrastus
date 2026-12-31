@@ -1,8 +1,9 @@
 """The forms in which a model answers."""
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, WithJsonSchema, create_model
+from pydantic.fields import FieldInfo
 
 from theophrastus.domain import Concern, Priority
 
@@ -14,6 +15,21 @@ class Selection(BaseModel):
     """The units worth reading in full."""
 
     units: list[str] = Field(description="Identifiers from the list, most important first")
+
+
+class Choice(BaseModel):
+    unit: str = Field(description="Identifier of the function or module")
+
+    @classmethod
+    def among(cls, units: list[str]) -> type[Self]:
+        return create_model("Choice", __base__=cls, unit=_one_of(units, cls.model_fields["unit"]))
+
+
+def _one_of(names: list[str], field: FieldInfo) -> Any:  # noqa: ANN401
+    """Limits a field to known names. A server that ignores it can still answer otherwise."""
+    return Annotated[
+        str, Field(description=field.description, json_schema_extra={"enum": [*names]})
+    ]
 
 
 class PlannedProperty(BaseModel):
@@ -45,10 +61,17 @@ class Plan(BaseModel):
     exclusions: list[PlannedExclusion]
 
     @classmethod
-    def limited(cls, properties: int) -> type[Self]:
-        """Asks for a limited number of properties, but still accepts an answer that has more."""
+    def limited(cls, properties: int, units: list[str], engines: list[str]) -> type[Self]:
+        """Asks for a few properties of known units, but still accepts an answer that differs."""
+        fields = PlannedProperty.model_fields
+        planned = create_model(
+            "PlannedProperty",
+            __base__=PlannedProperty,
+            unit=_one_of(units, fields["unit"]),
+            engine=_one_of(engines, fields["engine"]),
+        )
         limit = Field(json_schema_extra={"maxItems": properties})
-        return create_model("Plan", __base__=cls, properties=(list[PlannedProperty], limit))
+        return create_model("Plan", __base__=cls, properties=(list[planned], limit))  # type: ignore[valid-type]
 
 
 class Review(BaseModel):

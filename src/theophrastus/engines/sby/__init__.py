@@ -2,7 +2,7 @@
 
 import json
 import re
-from typing import Any
+from typing import Any, override
 
 from theophrastus.analysis import Unit
 from theophrastus.domain import (
@@ -22,6 +22,7 @@ from theophrastus.engines.sby.specification import (
     files_of,
     folders_of,
     insert,
+    outline,
 )
 from theophrastus.engines.sby.vcd import read_cycles
 from theophrastus.sandbox import Execution
@@ -94,6 +95,10 @@ class Sby(Engine):
     )
     homepage = "https://github.com/YosysHQ/sby"
     licence = "ISC"
+
+    @override
+    def outline(self, unit: Unit) -> str:
+        return outline(unit)
 
     async def _verify(self, task: Task) -> Evidence:
         unit = task.unit

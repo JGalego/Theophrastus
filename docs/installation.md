@@ -53,7 +53,7 @@ Theophrastus uses Ollama and `qwen3.6:27b` unless you say otherwise:
 ollama pull qwen3.6:27b
 ```
 
-Any other model works if its context is large enough for your code. Larger models write better specifications. A weak model costs you time and undecided properties, but it cannot turn a wrong program into a proven one. [Configuration](configuration.md) shows how to use another model or an OpenAI-compatible server.
+Any other model works if its context is large enough for your code. Larger models write better specifications. A weak model costs you time and may check something other than what you meant. It never issues a verdict, and the report shows the specification and everything the verdict depends on. [Configuration](configuration.md) shows how to use another model or an OpenAI-compatible server.
 
 ## Start the server
 

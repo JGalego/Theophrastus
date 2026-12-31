@@ -77,7 +77,7 @@ async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
         ("always @(posedge clk) level <= 0;", "must not drive `level`"),
         ("assign full = 0;", "must not drive `full`"),
         ("always @(*) assume (level < 8);", "must constrain an input"),
-        ("reg level;", "names the module does not use"),
+        ("reg level;", "The module already has level"),
         ("fifo_level other (.clk(clk));", "must not instantiate modules"),
         ('initial $readmemh("x", started);', "`$readmemh` is not allowed"),
     ],

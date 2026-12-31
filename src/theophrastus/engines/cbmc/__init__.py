@@ -3,8 +3,9 @@
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 
+from theophrastus.analysis import Unit
 from theophrastus.domain import (
     Assumption,
     Check,
@@ -23,6 +24,7 @@ from theophrastus.engines.c_family import (
     Workspace,
     check_lines,
     directives,
+    outline,
     prepare,
     replay,
     vocabulary,
@@ -53,11 +55,24 @@ class _Output:
     errors: str
     version: str
 
-    def failures(self, kind: str) -> list[Json]:
-        """Returns failed results whose property identifier names the given class."""
+    def failures(self, *kinds: str) -> list[Json]:
+        """Returns failed results whose property identifier names one of the given classes."""
         return [
-            r for r in self.results if r["status"] == "FAILURE" and f".{kind}." in r["property"]
+            r
+            for r in self.results
+            if r["status"] == "FAILURE" and any(f".{kind}." in r["property"] for kind in kinds)
         ]
+
+    @property
+    def incomplete(self) -> list[Json]:
+        """Loops and recursions that go on after the limit."""
+        return self.failures("unwind", "recursion")
+
+    @property
+    def violations(self) -> list[Json]:
+        """Starts with the claims of the specification, which are what its author asked about."""
+        found = [r for r in self.results if r["status"] == "FAILURE" and r not in self.incomplete]
+        return sorted(found, key=lambda r: r.get("sourceLocation", {}).get("file") != SPECIFICATION)
 
 
 class Cbmc(Engine):
@@ -70,6 +85,10 @@ class Cbmc(Engine):
     )
     homepage = "https://github.com/diffblue/cbmc"
     licence = "BSD-4-Clause"
+
+    @override
+    def outline(self, unit: Unit) -> str:
+        return outline(unit)
 
     async def _verify(self, task: Task) -> Evidence:
         assumptions = [*audit(task), PLATFORM]
@@ -91,7 +110,7 @@ class Cbmc(Engine):
         unwind = int(options.get("unwind", DEFAULT))
         evidence, output = await deepen(attempt, doublings(unwind), task.timeout)
         evidence = _reject_vacuous(evidence, output, task)
-        return await replay(task, evidence, _inputs(output.results), self._sandbox, self.image)
+        return await replay(task, evidence, _inputs(output.violations), self._sandbox, self.image)
 
 
 def _script(workspace: Workspace, flags: str, unwind: int) -> str:
@@ -152,8 +171,7 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
         names = ", ".join(sorted({result["property"].rsplit(".", 1)[-1] for result in missing}))
         reason = f"The sources do not define {names}. The specification must provide a stub."
         return common.model_copy(update={"reason": reason})
-    incomplete = [*output.failures("unwind"), *output.failures("recursion")]
-    violations = [r for r in output.results if r["status"] == "FAILURE" and r not in incomplete]
+    incomplete, violations = output.incomplete, output.violations
     own = [r for r in violations if _is_own_defect(r)]
     if own:
         reason = f"The specification itself is faulty: {_describe(own[0])}."
@@ -162,8 +180,8 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
         return common.model_copy(
             update={
                 "verdict": Verdict.COUNTEREXAMPLE,
-                "reason": f"CBMC found inputs that violate: {violations[-1]['description']}.",
-                "counterexample": _counterexample(violations[-1]),
+                "reason": f"CBMC found inputs that violate: {violations[0]['description']}.",
+                "counterexample": _counterexample(violations[0]),
             }
         )
     assumptions = [*assumptions, *(loop_bound(_place(r), unwind) for r in incomplete)]
@@ -272,11 +290,10 @@ def _counterexample(result: Json) -> Counterexample:
     return Counterexample(violated=result["description"], location=location, steps=steps)
 
 
-def _inputs(results: list[Json]) -> dict[str, str]:
+def _inputs(violations: list[Json]) -> dict[str, str]:
     """Returns the initial value of every harness variable in the trace of the reported failure."""
     values: dict[str, str] = {}
-    traces = [result["trace"] for result in results if "trace" in result]
-    for step in traces[-1] if traces else []:
+    for step in violations[0].get("trace", []) if violations else []:
         place = step.get("sourceLocation", {})
         if step["stepType"] == "assignment" and place.get("file") == SPECIFICATION:
             values.setdefault(step["lhs"], _render(step["value"]))

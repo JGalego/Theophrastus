@@ -29,7 +29,7 @@ If you point it at a hosted service, your code goes there.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `THEOPHRASTUS_PROPERTIES` | `8` | Properties a run plans at most |
+| `THEOPHRASTUS_PROPERTIES` | `8` | Properties a run plans at most. With `1`, your objective is the property |
 | `THEOPHRASTUS_ATTEMPTS` | `5` | Specifications it tries for each property |
 | `THEOPHRASTUS_CONCURRENT_RUNS` | `1` | Runs at the same time |
 
