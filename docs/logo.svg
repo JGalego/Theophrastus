@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Theophrastus">
+  <mask id="vein">
+    <path fill="#fff" d="M0 0h160v160H0Z"/>
+    <path fill="#000" d="M84 76.500 138 80 84 83.500Z"/>
+  </mask>
+  <path fill="none" stroke="#3d8b57" stroke-width="12" stroke-linecap="round" d="M30 26v108M30 80h44"/>
+  <path fill="#3d8b57" mask="url(#vein)" d="M64 80C76 44 116 36 154 80 116 124 76 116 64 80Z"/>
+</svg>

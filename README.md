@@ -1,1 +1,183 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="112" alt="">
+
 # Theophrastus
+
+**Don't just test code. Prove what can be proven.**
+
+Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a language model you host yourself.
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#six-verdicts-and-no-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
+
+</div>
+
+## Spot the bug
+
+```c
+/* Returns the average of two readings. The result lies between them. */
+int average(int first, int second) {
+    return (first + second) / 2;
+}
+```
+
+It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers all 18 quintillion pairs of inputs at once, and comes back with this one:
+
+```c
+average(-2147483648, -2147483647) == 0
+```
+
+The average of two numbers near minus two billion is zero, because the sum overflowed. Theophrastus reports a **COUNTEREXAMPLE** and runs the compiled code to confirm it. Add in a wider type, and the same specification comes back as **PROVEN**. That is not "no test failed". It is every pair of inputs, under assumptions the report spells out.
+
+The same overflow sat in Java's own binary search for [nine years or so](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) before it broke someone's program.
+
+## How it works
+
+Give Theophrastus a file, a directory or a GitHub repository and say in plain English what matters. It then works through the problem on its own:
+
+1. **Reads** the code and any requirements you attach, and maps the functions and modules.
+2. **States properties**, each with the sentence in your documents or code that supports it. If your intent is unclear, it tells you what it assumed and asks.
+3. **Writes a specification** and picks the engine that suits the code.
+4. **Runs the engine** in a container without network access.
+5. **Learns from the result.** It repairs a broken specification, narrows a property that is too hard, or tries another engine.
+6. **Proposes a correction** for a defect, and puts the corrected code through the same specification.
+
+You get a report with every assumption, limitation, tool version and command, and a bundle with everything needed to repeat the result.
+
+### The model proposes. The engine decides.
+
+Language models are good at guessing what code should do and bad at being certain about it. So the model never issues a verdict. It writes specifications, reads failures and suggests what to try next. Every verdict is computed from the output of a verification engine, and a run in which the engine checked nothing counts as an error, never as a pass.
+
+## Six verdicts and no adjectives
+
+| Verdict | What it means |
+| --- | --- |
+| **PROVEN** | Established by the engine within the stated model and assumptions. |
+| **BOUNDED PASS** | No violation exists within the stated bounds. Beyond them, unknown. |
+| **COUNTEREXAMPLE** | The engine found a concrete violation. |
+| **INCONCLUSIVE** | The engine could neither establish nor refute the property. |
+| **UNSUPPORTED** | The code or property is outside what the engine can analyse. |
+| **ERROR** | Verification did not complete because of a technical failure. |
+
+A bounded pass is useful, but it is not a proof, and Theophrastus never presents it as one.
+
+## Engines
+
+| Engine | Use it for |
+| --- | --- |
+| [CBMC](https://www.cprover.org/cbmc/) | C: memory safety, undefined behaviour and functional properties |
+| [ESBMC](https://esbmc.org) | C++, threads, and loops without a fixed limit |
+| [Kani](https://model-checking.github.io/kani/) | Rust: panics, overflow and undefined behaviour in unsafe code |
+| [Verus](https://verus-lang.github.io/verus/guide/) | Rust: contracts for inputs of any size |
+| [SymbiYosys](https://symbiyosys.readthedocs.io) | Verilog: safety properties over every reachable state, with waveforms |
+| [Lean 4](https://lean-lang.org) and [Mathlib](https://leanprover-community.github.io) | The mathematics behind an algorithm |
+
+Theophrastus chooses for you. Each engine runs from a pinned container image that you build on your own machine.
+
+## Quick start
+
+You need Docker, [uv](https://docs.astral.sh/uv/) and a model server such as [Ollama](https://ollama.com).
+
+```shell
+uv tool install git+https://github.com/JGalego/Theophrastus
+theophrastus engines build cbmc
+```
+
+Check a function against a specification you wrote. This needs no model. Save the function above as `average.c` and this as `average.spec.c`:
+
+```c
+void harness(void) {
+    INPUT(int, first);
+    INPUT(int, second);
+    int result = average(first, second);
+    int low = first < second ? first : second;
+    int high = first < second ? second : first;
+    CHECK(low <= result && result <= high, "the result lies between the two readings");
+}
+```
+
+```shell
+theophrastus check cbmc average.c average average.spec.c
+```
+
+```text
+COUNTEREXAMPLE
+CBMC found inputs that violate: the result lies between the two readings.
+    specification:2: first = -2147483648
+    specification:3: second = -2147483647
+    specification:4: first = -2147483648, second = -2147483647, result = 0
+    specification:5: low = -2147483648
+    specification:6: high = -2147483647
+Running the compiled code with these inputs reproduced it.
+Assumes (model): 64-bit little-endian Linux with a 32-bit int and a 64-bit long
+```
+
+Or hand over the whole investigation. Start the server in one terminal:
+
+```shell
+ollama pull qwen3.6:27b
+theophrastus serve
+```
+
+Then ask your question in another:
+
+```shell
+theophrastus verify ./src "Show that the parser never reads out of bounds, whatever the input."
+```
+
+Run `theophrastus engines build` without a name to build every engine. Together they take about 20 GB of disk, most of it for Lean with Mathlib. Set `THEOPHRASTUS_MODEL_NAME` to use another model. Any server with an OpenAI-compatible endpoint works as well. The [examples](examples/README.md) are small programs to start with. Some are correct and some are not, and the code does not say which.
+
+## Use it from your coding agent
+
+Theophrastus speaks the [Model Context Protocol](https://modelcontextprotocol.io). With the server running, connect Claude Code like this:
+
+```shell
+claude mcp add theophrastus -- theophrastus mcp
+```
+
+Any other client that starts local MCP servers can use the command `theophrastus mcp`. Then ask for what you want:
+
+- "Verify that the ring buffer in ./src never loses an element."
+- "What did Theophrastus assume in the last run?"
+- "Fix the counterexample and check it again."
+
+## Keep it proven
+
+A proof is about the code as it was. The evidence bundle contains a `theophrastus.toml` with every property that passed and its specification. Commit them, and your pipeline repeats the checks without a model:
+
+```shell
+theophrastus ci --junit results.xml
+```
+
+The command fails as soon as a change breaks something that used to hold.
+
+## What it cannot tell you
+
+- A verdict covers the property as it was specified. Read the specification, because a proof of the wrong statement is still the wrong statement.
+- Properties that nobody stated have not been verified.
+- Every engine has a model of the machine. The report says which, for example a 32-bit `int` on 64-bit Linux.
+- Large functions, floating-point arithmetic, unbounded loops and heavy concurrency can defeat any of these engines. The verdict then says so.
+
+## Status
+
+Theophrastus is young, and this table is meant to be as honest as its reports.
+
+| Part | State |
+| --- | --- |
+| Engines, sandbox, evidence and replay of counterexamples | 🟢 Works, tested against the real engines |
+| Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
+| Autonomous investigation | 🟡 Works in tests with a scripted model. In a first trial, a 4B model on a laptop without a GPU found the overflow above by itself. Larger projects are untested. |
+| Web interface | 🟡 In progress |
+| Server image and playground in the browser | ⚪ Planned |
+
+The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.
+
+## The name
+
+When Aristotle left the Lyceum, he left the school and his library to Theophrastus, who went on to write the founding works of botany by looking at plants very closely. It seemed a good name for a tool that inherits an idea, keeps the library at home and trusts only what can be examined.
+
+The idea comes from [Aristotle](https://aristotle.harmonic.fun), the verification agent by [Harmonic](https://harmonic.fun). Theophrastus is an independent project. It is not affiliated with or endorsed by Harmonic and contains none of its code.
+
+## Licence
+
+[Apache 2.0](LICENSE). The engines are separate programs under their own licences.
