@@ -39,7 +39,7 @@ const tiles = [
   <section id="intro">
     <div class="stack">
       <h1>Tests pass. Proofs hold.</h1>
-      <p class="lede">{SUMMARY}</p>
+      <p class="lede">{SUMMARY.split(/(?<=\.) /).map((sentence) => <span>{sentence} </span>)}</p>
       <p class="links">
         <a class="button" href={url("playground/")}><Play />Try it</a>
         <a class="button plain" href="#start"><Terminal />Get started</a>
