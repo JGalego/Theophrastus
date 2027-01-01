@@ -14,6 +14,8 @@ These are examined without being asked:
 
 When an engine finds a violation, Theophrastus compiles the code with GCC and its sanitizers and runs it with the values found. The report says whether that reproduced it.
 
+A function that already calls `__CPROVER_assert`, `__CPROVER_assume` or their counterparts in ESBMC is a specification of yours. Theophrastus checks it as it is and writes no new one for it.
+
 ## Example
 
 ```shell

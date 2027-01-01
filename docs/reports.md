@@ -1,6 +1,6 @@
 # Reading a report
 
-A report lists every property with its verdict, the assumptions behind it and the evidence.
+A report lists every property with its verdict, the assumptions behind it and the evidence. If a run was stopped or failed, the report says so at the top, and a property it had not settled has no verdict.
 
 ## Verdicts
 
@@ -28,7 +28,9 @@ An engine that passes without reaching a check has shown nothing. Theophrastus t
 
 Read them first. They are where a true proof can mislead you.
 
-If a property only passes after a restriction was added, the report says that it is violated without it.
+## A pass after a counterexample
+
+Sometimes an engine refutes a specification, the model judges that the specification was the mistake, and a later one passes. No engine decided that the first was wrong. The report therefore marks the verdict as reached after a counterexample and shows the violation, the restrictions that the later specification added and the earlier specification. Compare the two before you rely on the result.
 
 ## Where a property comes from
 
@@ -36,7 +38,7 @@ A property was requested by you, added by Theophrastus, already in the sources, 
 
 ## Corrections
 
-After a counterexample, Theophrastus may propose a change as a patch. It only appears if the same specification passes with it and the other properties of that file still hold. If no correction passes, check that the specification asks for what you meant, because the mistake can also be there.
+After a counterexample, Theophrastus may propose a change as a patch. It only appears if the same specification passes with it and whatever had already passed for that file still does. If no correction passes, check that the specification asks for what you meant, because the mistake can also be there.
 
 ## The evidence
 
@@ -46,7 +48,7 @@ After a counterexample, Theophrastus may propose a change as a patch. It only ap
 | --- | --- |
 | `report.md`, `report.json` | The report for people and for programs |
 | `evidence/` | Commands, inputs, logs, waveforms and reproducers of every attempt |
-| `verification/`, `theophrastus.toml` | What passed, ready for [your pipeline](ci.md) |
+| `verification/`, `theophrastus.toml` | What passed, ready for [your pipeline](ci.md). Left out if nothing passed |
 | `fixes/` | Proposed corrections as patches |
 | `sources/` | The code exactly as it was verified |
 | `junit.xml` | The results as test cases |

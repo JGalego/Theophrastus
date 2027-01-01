@@ -1,6 +1,6 @@
 # Command line
 
-Commands that start or read runs talk to the server, which `theophrastus serve` starts. Use `--server` before the command if it is not on this machine's port 8080. `check`, `ci` and `engines` work without a server or a model.
+Commands that start or read runs talk to the server, which `theophrastus serve` starts. It takes `--host` and `--port`. Use `--server` before a command if the server is not on this machine's port 8080, as in `theophrastus --server http://10.0.0.5:9000 list`. `check`, `ci` and `engines` work without a server or a model.
 
 ## Start a run
 
@@ -9,7 +9,7 @@ theophrastus verify ./ring-buffer "Prove that no element is lost." --document re
 theophrastus verify https://github.com/OWNER/NAME "Prove that every function is memory safe."
 ```
 
-The path can be a file, a directory or a public GitHub repository, optionally with `/tree/REF`. In a Git repository, ignored files are left out. Credentials, dependencies and binary files are always left out. Add `--document` for every file of requirements. Add `--detach` if you do not want to wait.
+The path can be a file, a directory or a public GitHub repository, optionally with `/tree/REF`. In a Git repository, ignored files are left out. Credentials, dependencies and binary files are always left out. Add `--document` for every file of requirements, which has to be plain text. Add `--name` to name the project and `--detach` if you do not want to wait.
 
 ## Follow and read it
 
@@ -20,7 +20,7 @@ theophrastus show RUN --report
 theophrastus download RUN
 ```
 
-`show` prints the verdicts, `--report` the full report and `--json` everything. `download` saves the evidence as a zip archive.
+`show` prints the verdicts, `--report` the full report and `--json` everything. `download` saves the evidence as a zip archive, and `--output` says where.
 
 ## Answer and continue
 
@@ -44,6 +44,10 @@ theophrastus check cbmc middle.c middle middle.spec.c
 
 Leave out the specification if the sources already contain it, for example a Kani harness or a Lean file.
 
+`check` takes the working directory as the project, so that the file can use the others in it. Use `--project` if the project is elsewhere. `--concern` says what the specification is about, for example `concurrency` to make ESBMC examine threads. `--json` prints the evidence for programs.
+
+[Verify in CI](ci.md) describes `theophrastus ci`, which repeats many checks at once.
+
 ## Manage projects
 
 ```shell
@@ -59,5 +63,5 @@ theophrastus delete PROJECT
 | Code | Meaning |
 | --- | --- |
 | 0 | Everything passed. |
-| 1 | Something did not pass. |
-| 2 | The run failed. |
+| 1 | Something did not pass, or nothing was verified. |
+| 2 | The run did not finish, an engine could not run or the command could not be carried out. |

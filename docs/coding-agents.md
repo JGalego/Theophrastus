@@ -36,6 +36,8 @@ Add this to `.vscode/mcp.json`:
 
 Use the command `theophrastus mcp` for clients that start local servers. Clients that connect over HTTP can use `http://127.0.0.1:8080/mcp`. That address cannot read your directories, so the agent sends the files itself.
 
+If the server is not on this machine's port 8080, name it before the command, as in `theophrastus --server http://10.0.0.5:9000 mcp`. Setup in the web application shows the command for your server.
+
 ## What to ask
 
 - "Verify that the ring buffer in ./src never loses an element."
@@ -46,8 +48,8 @@ Use the command `theophrastus mcp` for clients that start local servers. Clients
 
 | Tool | What it does |
 | --- | --- |
-| `verify`, `verify_directory`, `verify_github` | Start a run on files, a local path or a public repository. |
-| `wait` | Wait for a run and return its verdicts and questions. |
+| `verify`, `verify_directory`, `verify_github` | Start a run on files, a local path or a public repository, with requirements as `documents`. |
+| `wait` | Wait for a run and return its verdicts with their assumptions and limitations, and its questions. |
 | `get_property`, `get_report` | Return the evidence for one property or the whole report. |
 | `answer`, `follow_up` | Answer a question and continue a run. |
 | `cancel`, `list_projects` | Stop a run or list earlier ones. |

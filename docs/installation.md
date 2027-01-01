@@ -41,7 +41,11 @@ theophrastus engines build cbmc kani
 | `sby` | SymbiYosys for Verilog |
 | `lean` | Lean with Mathlib |
 
-The engines are built for x86-64. On other processors, such as Apple silicon, Docker has to emulate it, which is slower.
+The engines are built for x86-64. On other processors, such as Apple silicon, Docker has to emulate it, which is slower. Docker Desktop can do that as it is. On Linux, install the emulator first:
+
+```shell
+docker run --privileged --rm tonistiigi/binfmt --install amd64
+```
 
 Without a name, the command builds all of them. Together they take about 20 GB of disk, most of it for Lean with Mathlib. `theophrastus engines list` shows which are ready.
 
@@ -69,7 +73,7 @@ It listens on `http://127.0.0.1:8080`. The server keeps your projects and runs t
 theophrastus verify ./src "Show that the parser never reads out of bounds, whatever the input."
 ```
 
-A run takes minutes, or longer on a machine without a GPU. The [examples](https://github.com/JGalego/Theophrastus/tree/main/examples) are small programs to start with.
+A run takes minutes, or longer on a machine without a graphics card. The [examples](https://github.com/JGalego/Theophrastus/tree/main/examples) are small programs to start with.
 
 ## With Docker only
 
@@ -83,4 +87,6 @@ docker compose exec ollama ollama pull qwen3.6:27b
 docker compose exec theophrastus theophrastus engines build cbmc
 ```
 
-Set `THEOPHRASTUS_MODEL_URL` to use a model server elsewhere. The server starts engines through the Docker socket, which gives it full control over Docker on that machine.
+Write [settings](configuration.md) into a file named `.env` next to `compose.yaml`, one `NAME=value` a line. Set `THEOPHRASTUS_MODEL_URL` there to use a model server elsewhere. One on the same machine is at `http://host.docker.internal:11434`. On Linux it has to accept connections from Docker's network, which Ollama does with `OLLAMA_HOST=0.0.0.0`.
+
+The server starts engines through the Docker socket, which gives it full control over Docker on that machine.

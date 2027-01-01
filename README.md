@@ -52,7 +52,7 @@ Give Theophrastus a file, a directory or a GitHub repository and say in plain En
   <img src="docs/architecture-animated.svg" alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.">
 </picture>
 
-1. **Ask.** Send code, an objective and any requirements from the command line, a coding agent or the REST API.
+1. **Ask.** Send code, an objective and any requirements from the web application, the command line, a coding agent or the REST API.
 2. **Read.** [Tree-sitter](https://tree-sitter.github.io) parses the code, and Theophrastus maps its functions and modules and the calls between them. No model is involved.
 3. **Propose.** The model states properties, each with the sentence in your documents or code that supports it, and writes a specification for each. If your intent is unclear, Theophrastus tells you what it assumed and asks. An audit rejects any specification that would change the code.
 4. **Run.** The engine that suits the code checks the specification in a container without network access.
@@ -88,7 +88,7 @@ A bounded pass is useful, but it is not a proof, and Theophrastus never presents
 | [SymbiYosys](https://symbiyosys.readthedocs.io) | Verilog: safety properties over every reachable state, with waveforms |
 | [Lean 4](https://lean-lang.org) and [Mathlib](https://leanprover-community.github.io) | The mathematics behind an algorithm |
 
-Theophrastus chooses for you. Each engine runs from a pinned container image that you build on your own machine.
+Theophrastus chooses for you. Each engine is a fixed release, checked against its checksum, in a container image that you build on your own machine.
 
 ## Quick start
 
@@ -164,7 +164,7 @@ Any other client that starts local MCP servers can use the command `theophrastus
 
 ## Keep it proven
 
-A proof is about the code as it was. The evidence bundle contains a `theophrastus.toml` with every property that passed and its specification. Commit them, and your pipeline repeats the checks without a model:
+A proof is about the code as it was. The evidence bundle of a run in which something passed contains a `theophrastus.toml` with those properties and their specifications. Commit them, and your pipeline repeats the checks without a model:
 
 ```shell
 theophrastus ci --junit results.xml
@@ -187,9 +187,9 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | --- | --- |
 | Engines, sandbox, evidence and replay of counterexamples | 🟢 Works, tested against the real engines |
 | Command line, REST API, MCP server and CI mode | 🟢 Works, tested end to end |
-| Autonomous investigation | 🟡 Works in tests with a scripted model. In trials with a 4B model on a laptop without a GPU, it found the overflow in [`moving_average.c`](examples/c/moving_average.c) by itself once and missed it once. Larger projects are untested. |
+| Autonomous investigation | 🟡 Works in tests with a scripted model. In trials with a 4B model on a laptop without a graphics card, it found the overflow in [`moving_average.c`](examples/c/moving_average.c) by itself once and missed it once. Larger projects are untested. |
 | Playground in the browser | 🟢 Checks C, simple C++ and Verilog against your specification, tested end to end. The result for Rust is a recording. It also works from plain English. On a laptop without a graphics card, a 2B model in the browser found the Heartbleed bug within a minute. Models this small misread some questions, so read the specification too. |
-| Web application and server image | 🟢 Works, tested end to end with a scripted model |
+| Web application and server image | 🟢 The application is tested end to end with a scripted model. The image is built and has to run a check with CBMC. |
 
 The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.
 

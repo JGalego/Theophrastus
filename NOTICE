@@ -11,8 +11,8 @@ The engines are separate programs. They are not part of this repository. Each on
 - ESBMC, Apache-2.0 with parts under BSD-4-Clause and other licences, https://github.com/esbmc/esbmc
 - Kani, Apache-2.0 or MIT, https://github.com/model-checking/kani
 - Verus, MIT, https://github.com/verus-lang/verus
-- Yosys and SymbiYosys, ISC, https://github.com/YosysHQ
-- Bitwuzla, MIT, https://github.com/bitwuzla/bitwuzla
+- Yosys, ABC and SymbiYosys, ISC and an MIT-style licence, https://github.com/YosysHQ
+- Bitwuzla with CaDiCaL and SymFPU, MIT and a BSD-style licence, https://github.com/bitwuzla/bitwuzla
 - Z3, MIT, https://github.com/Z3Prover/z3
 - Icarus Verilog, GPL-2.0, https://github.com/steveicarus/iverilog
 - Lean and Mathlib, Apache-2.0, https://github.com/leanprover
@@ -20,4 +20,6 @@ The engines are separate programs. They are not part of this repository. Each on
 
 The playground on the website serves CBMC and Yosys as WebAssembly. Its page of licences has their notices.
 
-CBMC and ESBMC ask for this acknowledgement: This product includes software developed by Daniel Kroening, Edmund Clarke, Computer Science Department, University of Oxford, Computer Systems Institute, ETH Zurich, Computer Science Department, Carnegie Mellon University.
+CBMC asks for this acknowledgement: This product includes software developed by Daniel Kroening, Edmund Clarke, Computer Science Department, University of Oxford, Computer Science Department, Carnegie Mellon University.
+
+ESBMC asks for these acknowledgements: This product includes software developed by Daniel Kroening, Edmund Clarke, Computer Science Department, Oxford University, Computer Systems Institute, ETH Zurich, Computer Science Department, Carnegie Mellon University. This product includes software developed or owned by Caldera International, Inc.

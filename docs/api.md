@@ -1,6 +1,6 @@
 # REST API
 
-`theophrastus serve` offers everything the command line does over HTTP. The complete reference is at `http://127.0.0.1:8080/docs` while the server runs.
+`theophrastus serve` offers runs, projects and single checks over HTTP. The web application and the command line use nothing else. While the server runs, `http://127.0.0.1:8080/openapi.json` describes every request and reply in the OpenAPI format.
 
 ## Start a run
 
@@ -18,7 +18,7 @@ curl http://127.0.0.1:8080/api/runs \
   -F github=https://github.com/OWNER/NAME
 ```
 
-Add requirements with `documents` and a name with `name`. To continue an earlier run, set `previous_id`.
+Send either `files` or `github`. Add requirements as plain text with `documents` and a name with `name`. To continue an earlier run, set `previous_id`. Without new files, the run uses the code of the earlier one.
 
 ## Endpoints
 
@@ -41,4 +41,15 @@ Add requirements with `documents` and a name with `name`. To continue an earlier
 
 ## Limits
 
-A submission holds at most 20,000 files and 64 MiB of text. The API has no login. [Security](configuration.md#security) explains what that means for you.
+A submission holds at most 20,000 files and 64 MiB of text, and its documents at most 1 MiB. An archive is unpacked only if it is the one file you send. The API has no login. [Security](configuration.md#security) explains what that means for you.
+
+## Errors
+
+An error comes as JSON with the reason in `detail`.
+
+| Status | Meaning |
+| --- | --- |
+| 403 | The request comes from a page of another website. |
+| 404 | The project, run, question or engine does not exist. |
+| 409 | The run has not finished, so its questions cannot be answered yet. |
+| 422 | The submission cannot be used. |

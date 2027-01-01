@@ -34,7 +34,8 @@ Try it in the [playground](https://jgalego.github.io/Theophrastus/playground/#fi
 ## Limits
 
 - **Reset.** Registers without an initial value start with any value. Say how your design is reset.
-- **Parameters.** They keep their default values, and the report lists them.
+- **Depth.** If the solvers find no proof for traces of any length, they examine the first 20 cycles and the verdict is a bounded pass. Start a specification with `// depth: 40` to examine more.
+- **Parameters.** They keep their default values, so the verdict is at most a bounded pass. The report lists them.
 - **Several clocks.** The solvers treat them as independent.
 - **Assertions.** Only immediate assertions are supported. The open-source front end does not read sequences such as `a |-> ##1 b`.
 - **Liveness.** "Eventually" cannot be proved. Ask for a number of cycles instead.

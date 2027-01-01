@@ -8,7 +8,7 @@ Theophrastus checks Rust with [Kani](https://model-checking.github.io/kani/) and
 
 **Verus** proves contracts for inputs of any size, such as slices of any length. It needs loop invariants, which the model has to find. Theophrastus compares the annotated function with yours token by token and rejects any difference.
 
-If your sources already contain Kani harnesses or Verus contracts, Theophrastus checks those too.
+If your sources already contain Kani harnesses or Verus contracts, Theophrastus checks those as they are and writes no new specification for them.
 
 ## Example
 

@@ -4,9 +4,9 @@
 
 ## Start a run
 
-Say what should always be true and add the code. You can choose files, a folder or an archive, or drop them on the page. A public GitHub repository works too. Requirements and notes go into their own field, so that Theophrastus can quote them.
+Say what should always be true and add the code. You can choose files, a folder or an archive, or drop them on the page. A public GitHub repository works too, if you add no files. Requirements and notes go into their own field as plain text, so that Theophrastus can quote them.
 
-If you add no code, Theophrastus writes it from your description and then verifies it.
+If you add no code, Theophrastus writes it from your description and then verifies it. The report says that the model wrote it.
 
 ## Follow it
 
