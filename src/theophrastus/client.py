@@ -7,9 +7,11 @@ from typing import Any, Self
 
 import httpx
 
-from theophrastus.domain import Event, Evidence, Run
+from theophrastus.domain import Concern, Event, Evidence, Run
 
 DEFAULT_URL = "http://127.0.0.1:8080"
+# A server can take long to answer while it reads a large project, but not to accept a connection.
+_TIMEOUT = httpx.Timeout(10, read=None, write=None)
 
 type Json = Any
 
@@ -25,7 +27,9 @@ class Client:
         self, url: str = DEFAULT_URL, transport: httpx.AsyncBaseTransport | None = None
     ) -> None:
         self.url = url.rstrip("/")
-        self._http = httpx.AsyncClient(base_url=f"{self.url}/api", transport=transport)
+        self._http = httpx.AsyncClient(
+            base_url=f"{self.url}/api", transport=transport, timeout=_TIMEOUT
+        )
 
     async def __aenter__(self) -> Self:
         return self
@@ -37,9 +41,6 @@ class Client:
         trace: TracebackType | None,
     ) -> None:
         await self._http.aclose()
-
-    async def health(self) -> Json:
-        return (await self._send("GET", "/health")).json()
 
     async def guide(self, engine: str) -> str:
         return (await self._send("GET", f"/engines/{engine}/guide")).text
@@ -81,13 +82,10 @@ class Client:
     async def run(self, run_id: str) -> Run:
         return Run.model_validate_json((await self._send("GET", f"/runs/{run_id}")).content)
 
-    async def follow(self, run_id: str, after: int = 0) -> AsyncIterator[Event]:
+    async def follow(self, run_id: str) -> AsyncIterator[Event]:
         """Yields progress until the run ends."""
-        address = f"/runs/{run_id}/events"
         try:
-            async with self._http.stream(
-                "GET", address, params={"after": after}, timeout=None
-            ) as reply:
+            async with self._http.stream("GET", f"/runs/{run_id}/events") as reply:
                 if reply.is_error:
                     await reply.aread()
                     _raise(reply)
@@ -111,7 +109,12 @@ class Client:
         return (await self._send("GET", f"/runs/{run_id}/bundle.zip")).content
 
     async def check(
-        self, sources: Mapping[str, str], target: tuple[str, str], engine: str, specification: str
+        self,
+        sources: Mapping[str, str],
+        target: tuple[str, str],
+        engine: str,
+        specification: str,
+        concern: Concern = Concern.CORRECTNESS,
     ) -> Evidence:
         """Runs one engine on a specification you wrote."""
         body = {
@@ -119,8 +122,9 @@ class Client:
             "target": {"path": target[0], "symbol": target[1]},
             "engine": engine,
             "specification": specification,
+            "concern": concern,
         }
-        reply = await self._send("POST", "/checks", json=body, timeout=None)
+        reply = await self._send("POST", "/checks", json=body)
         return Evidence.model_validate_json(reply.content)
 
     async def _send(self, method: str, path: str, **options: Any) -> httpx.Response:

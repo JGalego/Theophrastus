@@ -1,5 +1,6 @@
 """The REST API, which also serves the web application and the MCP endpoint."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Depends, FastAPI, File, Form, Request, Response, 
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from theophrastus import __version__, report
@@ -30,13 +31,24 @@ from theophrastus.engines import create_engines
 from theophrastus.mcp_server import create_mcp_server
 from theophrastus.models import create_model
 from theophrastus.sandbox import Sandbox, SandboxError
-from theophrastus.service import NotFoundError, Service, Submission
+from theophrastus.service import ConflictError, NotFoundError, Service, Submission
 from theophrastus.settings import Settings
-from theophrastus.sources import MAX_FILES, SourceError, collect, fetch_github
+from theophrastus.sources import (
+    MAX_BYTES,
+    MAX_FILES,
+    SourceError,
+    SourceTree,
+    collect,
+    fetch_github,
+)
 from theophrastus.store import Store
 
-_STATIC = Path(__file__).parent / "static"
+_STATIC = (Path(__file__).parent / "static").resolve()
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_MAX_DOCUMENTS = 1024 * 1024
+_EVERY_ADDRESS = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # noqa: S104
+
+Named = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class RunSummary(BaseModel):
@@ -72,7 +84,7 @@ class Health(BaseModel):
 
 
 class NewName(BaseModel):
-    name: str
+    name: Named
 
 
 class NewAnswer(BaseModel):
@@ -95,6 +107,13 @@ def _service(request: Request) -> Service:
 
 
 Current = Annotated[Service, Depends(_service)]
+
+
+async def _existing(run_id: str, service: Current) -> None:
+    """Refuses an unknown run before a stream starts, when the status can still say so."""
+    service.run(run_id)
+
+
 router = APIRouter(prefix="/api")
 
 
@@ -163,7 +182,7 @@ async def delete_project(project_id: str, service: Current) -> None:
 async def start_run(
     request: Request,
     service: Current,
-    objective: Annotated[str, Form(min_length=1)],
+    objective: Annotated[Named, Form()],
     name: Annotated[str, Form()] = "",
     github: Annotated[str, Form()] = "",
     previous_id: Annotated[str, Form()] = "",
@@ -172,23 +191,21 @@ async def start_run(
 ) -> Run:
     """Submits files, an archive or a GitHub repository together with an objective."""
     sources, origin = None, ""
+    if github and files:
+        raise SourceError("Send either files or a GitHub address.")
     if github:
         sources, origin = await fetch_github(github, request.app.state.client)
         name = name or origin.removeprefix("https://github.com/").partition("@")[0]
     elif files:
-        uploads = [(file.filename or "file", await file.read()) for file in files]
-        sources, origin = collect(uploads), uploads[0][0] if len(uploads) == 1 else ""
-    texts = {
-        file.filename or f"document-{number}": (await file.read()).decode(errors="replace")
-        for number, file in enumerate(documents or [], 1)
-    }
+        sources = await asyncio.to_thread(_read_sources, files)
+        origin = (files[0].filename or "") if len(files) == 1 else ""
     return service.submit(
         Submission(
             objective=objective,
             sources=sources,
             origin=origin,
-            name=name,
-            documents=texts,
+            name=name.strip(),
+            documents=await asyncio.to_thread(_read_documents, documents or []),
             previous_id=previous_id or None,
         )
     )
@@ -199,7 +216,9 @@ async def get_run(run_id: str, service: Current) -> Run:
     return service.run(run_id)
 
 
-@router.get("/runs/{run_id}/events", response_class=EventSourceResponse)
+@router.get(
+    "/runs/{run_id}/events", response_class=EventSourceResponse, dependencies=[Depends(_existing)]
+)
 async def follow_run(
     run_id: str, service: Current, after: int = 0
 ) -> AsyncIterator[ServerSentEvent]:
@@ -257,6 +276,29 @@ async def check(body: CheckRequest, service: Current) -> Evidence:
     )
 
 
+def _read_sources(files: list[UploadFile]) -> SourceTree:
+    """Reads one upload at a time, and of each no more than a submission may hold."""
+    limit = MAX_BYTES + 1
+    if len(files) == 1 and (files[0].size or 0) >= limit:
+        raise SourceError(f"The upload exceeds {MAX_BYTES // 1024**2} MiB.")
+    return collect((file.filename or "file", file.file.read(limit)) for file in files)
+
+
+def _read_documents(files: list[UploadFile]) -> dict[str, str]:
+    """Reads the requirements, which are shown to the model and kept with the run."""
+    documents, room = {}, _MAX_DOCUMENTS
+    for number, file in enumerate(files, 1):
+        name = file.filename or f"document-{number}"
+        data = file.file.read(room + 1)
+        room -= len(data)
+        if room < 0:
+            raise SourceError(f"The documents exceed {_MAX_DOCUMENTS // 1024} KiB.")
+        if b"\0" in data:
+            raise SourceError(f"{name} is not text. Documents have to be plain text.")
+        documents[name] = data.decode(errors="replace")
+    return documents
+
+
 def _summary(run: Run) -> RunSummary:
     verdicts: dict[Verdict, int] = {}
     for item in run.properties:
@@ -274,9 +316,10 @@ def _summary(run: Run) -> RunSummary:
 
 def create_app(settings: Settings, service: Service | None = None) -> FastAPI:
     # The tools use the public API like any other client, so there is only one way in.
-    tools = create_mcp_server(
-        Client(f"http://127.0.0.1:{settings.port}"), local=False
-    ).streamable_http_app(
+    own = _EVERY_ADDRESS.get(settings.host, settings.host)
+    own = f"[{own}]" if ":" in own else own
+    inner = Client(f"http://{own}:{settings.port}")
+    tools = create_mcp_server(inner, local=False).streamable_http_app(
         stateless_http=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
@@ -285,6 +328,7 @@ def create_app(settings: Settings, service: Service | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(tools.router.lifespan_context(tools))
+            await stack.enter_async_context(inner)
             client = await stack.enter_async_context(httpx.AsyncClient())
             app.state.client = client
             app.state.service = service or Service(
@@ -298,19 +342,26 @@ def create_app(settings: Settings, service: Service | None = None) -> FastAPI:
             await app.state.service.stop()
             app.state.service.store.close()
 
-    app = FastAPI(title="Theophrastus", version=__version__, lifespan=lifespan)
+    # The pages that FastAPI offers to describe an API load their scripts from another site.
+    app = FastAPI(
+        title="Theophrastus", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+    )
     app.include_router(router)
     app.router.routes.extend(tools.routes)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # A page of another site cannot claim the server's own address, so that one is always allowed.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*settings.allowed_hosts, own])
     app.middleware("http")(_reject_foreign_origins)
     app.add_exception_handler(NotFoundError, _problem(404))
     app.add_exception_handler(SourceError, _problem(422))
-    app.add_exception_handler(ValueError, _problem(409))
+    app.add_exception_handler(ConflictError, _problem(409))
 
     @app.get("/{path:path}", include_in_schema=False)
     async def interface(path: str) -> FileResponse:
         """Serves the web application. Unknown paths belong to its client-side routes."""
-        file = (_STATIC / path).resolve()
+        try:
+            file = (_STATIC / path).resolve()
+        except ValueError:  # No file has a null byte in its name.
+            file = _STATIC
         if not file.is_relative_to(_STATIC) or not file.is_file():
             file = _STATIC / "index.html"
         if path.startswith("api/"):
@@ -326,11 +377,18 @@ async def _reject_foreign_origins(
     request: Request, proceed: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     """Stops other websites from using the API through the browser of a user."""
-    origin = request.headers.get("origin")
-    foreign = origin is not None and urlsplit(origin).netloc != request.headers.get("host")
-    if foreign and request.method not in _SAFE_METHODS:
+    headers = request.headers
+    origin = headers.get("origin")
+    foreign = origin is not None and urlsplit(origin).netloc != headers.get("host")
+    # Another site cannot read an answer, but a request it embeds still makes the server work.
+    embedded = headers.get("sec-fetch-site") == "cross-site" and (
+        headers.get("sec-fetch-mode") != "navigate"
+    )
+    if embedded or (foreign and request.method not in _SAFE_METHODS):
         return JSONResponse({"detail": "Requests from other origins are not allowed."}, 403)
-    return await proceed(request)
+    response = await proceed(request)
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    return response
 
 
 def _problem(status: int) -> Callable[[Request, Exception], Awaitable[Response]]:

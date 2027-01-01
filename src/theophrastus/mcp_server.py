@@ -11,37 +11,48 @@ from pydantic import Field
 
 from theophrastus import __version__
 from theophrastus.client import Client
-from theophrastus.domain import Property, Run
+from theophrastus.domain import Concern, Property, Run
 from theophrastus.local import read_directory
 
 _INSTRUCTIONS = """Theophrastus verifies code formally with CBMC, ESBMC, Kani, Verus, SymbiYosys and Lean. Only these engines produce verdicts.
 
-Start a run with `verify`, then call `wait` until its status is no longer queued or running. Runs take minutes. Report verdicts exactly as given. A BOUNDED_PASS is not a proof, and every verdict depends on the assumptions listed with it. If a run asks questions, show them to the user together with the assumption that was made, record the reply with `answer` and call `follow_up`.
+Start a run with `verify`, then call `wait` until its status is no longer queued or running. Runs take minutes. Report verdicts exactly as given. A BOUNDED_PASS is not a proof, and every verdict depends on the assumptions and limitations listed with it. When a property has an `earlier_violation`, the model changed the specification after an engine had refuted it, so report the restrictions that were added. If a run asks questions, show them to the user together with the assumption that was made, record the reply with `answer` and call `follow_up`.
 
 You can also write a specification yourself. Read `engine_guide` first and run it with `check`."""
 _WAIT = 45
 
 type Files = Annotated[dict[str, str], Field(description="Relative paths mapped to file contents")]
+type Documents = Annotated[
+    dict[str, str] | None,
+    Field(description="Requirements the code has to meet, as names mapped to plain text"),
+]
 
 
 def create_mcp_server(client: Client, *, local: bool) -> MCPServer:
     """Creates the server. Only a local one may read paths, because they are the user's own."""
     server = MCPServer("theophrastus", instructions=_INSTRUCTIONS, version=__version__)
 
-    async def verify(objective: str, files: Files, name: str = "") -> dict[str, Any]:
+    async def verify(
+        objective: str, files: Files, name: str = "", documents: Documents = None
+    ) -> dict[str, Any]:
         """Start a verification run on the given files. Returns the run identifier."""
-        return _started(await client.start(objective, files, name=name))
+        return _started(await client.start(objective, files, name=name, documents=documents))
 
-    async def verify_directory(objective: str, path: str, name: str = "") -> dict[str, Any]:
+    async def verify_directory(
+        objective: str, path: str, name: str = "", documents: Documents = None
+    ) -> dict[str, Any]:
         """Start a verification run on a local file or directory. Ignored files, credentials and
         binaries are left out. Returns the run identifier."""
         root = Path(path).expanduser()
-        sources = read_directory(root)
-        return _started(await client.start(objective, sources, name=name or root.resolve().name))
+        sources = await asyncio.to_thread(read_directory, root)
+        name = name or root.resolve().name
+        return _started(await client.start(objective, sources, name=name, documents=documents))
 
-    async def verify_github(objective: str, url: str) -> dict[str, Any]:
+    async def verify_github(
+        objective: str, url: str, documents: Documents = None
+    ) -> dict[str, Any]:
         """Start a verification run on a public GitHub repository, optionally at /tree/REF."""
-        return _started(await client.start(objective, github=url))
+        return _started(await client.start(objective, github=url, documents=documents))
 
     async def follow_up(run_id: str, objective: str) -> dict[str, Any]:
         """Continue a finished run with a new objective. Sources, answers and results carry over."""
@@ -90,11 +101,18 @@ def create_mcp_server(client: Client, *, local: bool) -> MCPServer:
         return await client.guide(engine)
 
     async def check(
-        files: Files, path: str, symbol: str, engine: str, specification: str
+        files: Files,
+        path: str,
+        symbol: str,
+        engine: str,
+        specification: str,
+        concern: Concern = Concern.CORRECTNESS,
     ) -> dict[str, Any]:
         """Run one engine on a specification you wrote for the function or module `symbol` in
-        `path`. No model is involved. The specification must follow `engine_guide`."""
-        evidence = await client.check(files, (path, symbol), engine, specification)
+        `path`. No model is involved. The specification must follow `engine_guide`. Name the
+        `concern` it addresses. One for correctness has to state a result, and `concurrency`
+        makes ESBMC examine threads."""
+        evidence = await client.check(files, (path, symbol), engine, specification, concern)
         return evidence.model_dump(mode="json", exclude={"artifacts", "inputs"})
 
     tools: list[Callable[..., Awaitable[Any]]] = [
@@ -144,5 +162,8 @@ def _property(item: Property) -> dict[str, Any]:
         "verdict": item.verdict,
         "reason": evidence.reason if evidence else "",
         "assumptions": [a.model_dump() for a in evidence.assumptions] if evidence else [],
+        "limitations": evidence.limitations if evidence else [],
+        "earlier_violation": item.earlier_violation,
+        "added_restrictions": [a.model_dump() for a in item.added_restrictions],
         "has_correction": item.fix is not None,
     }
