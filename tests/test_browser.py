@@ -249,9 +249,9 @@ async def test_is_inconclusive_when_yosys_runs_out_of_time() -> None:
 
 async def test_misses_a_check_that_yosys_leaves_out() -> None:
     specification = """always @* assert (1'b1);
-`ifdef NEVER
+generate if (0) begin : never
 always @* assert (count < 8'd100);
-`endif"""
+end endgenerate"""
     kept = {
         "type": "$assert",
         "attributes": {"src": "design.v:4.11-4.24"},

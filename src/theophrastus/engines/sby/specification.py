@@ -22,6 +22,7 @@ _FORBIDDEN = {
     "bind_directive": "bind other modules",
     "module_instantiation": "instantiate modules",
     "parameter_override": "override parameters",
+    "restrict_property_statement": "use `restrict`, which assumes without saying so",
 }
 _FUNCTIONS = {
     "$allconst",
@@ -42,8 +43,17 @@ _FUNCTIONS = {
     "$stable",
     "$unsigned",
 }
+_ASSUMES = {
+    "simple_immediate_assume_statement",
+    "deferred_immediate_assume_statement",
+    "assume_property_statement",
+}
+_ASSUMED = {"$assume", "$fair"}
 _COMMENT = re.compile(r"//\s*(.+?)\s*$")
-_PLACE = re.compile(r"^(.+?):(\d+)\.")
+_PLACE = re.compile(r"^(.+?):(\d+)\.(\d+)(?:-(\d+)\.\d+)?")
+_RANGE = re.compile(r"^(.+?):(\d+)\.(\d+)-(\d+)\.(\d+)$")
+_BLANK = re.compile(rb"(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
+_PATH = re.compile(r"[\w.][\w./+-]*")
 
 
 @dataclass(frozen=True)
@@ -57,16 +67,51 @@ class Design:
     length: int
 
     def location(self, place: str) -> Location | None:
-        """Maps a position in the merged design back to the file the user knows."""
+        """Maps a position in the merged design back to the file the user knows.
+
+        Yosys lets a statement of the module begin where the one before it ends, so the position
+        first moves on to what is written there.
+        """
         match = _PLACE.match(place)
         if match is None:
             return None
-        path, line = match[1].removeprefix("src/"), int(match[2])
+        path, line = match[1], self._written(match[1], int(match[2]), int(match[3]))
+        # Nothing begins after its end, whatever a macro did to the columns.
+        line = min(line, int(match[4] or line))
         if path != self.path or line < self.first or not self.length:
             return Location(path=path, line=line)
         if line < self.first + self.length:
             return Location(path=SPECIFICATION, line=line - self.first + 1)
         return Location(path=path, line=line - self.length)
+
+    def _written(self, path: str, line: int, column: int) -> int:
+        """Returns the line of the first token at or after a position.
+
+        Yosys counts bytes, and counts them after it has expanded the macros of a line, which can
+        put a column beyond the end of the line in the file.
+        """
+        text = self.files.get(path, "").encode()
+        rows = text.split(b"\n")
+        if line > len(rows):
+            return line
+        within = min(column - 1, len(rows[line - 1]))
+        offset = sum(len(row) + 1 for row in rows[: line - 1]) + within
+        blank = _BLANK.match(text, offset)
+        return line + text.count(b"\n", offset, blank.end() if blank else offset)
+
+    def holds(self, place: str, location: Location, column: int) -> bool:
+        """Tells whether a range that Yosys names holds a position in a file the user knows.
+
+        What the statement before it contains comes before the range, even on the same line.
+        """
+        path = self.path if location.path == SPECIFICATION else location.path
+        position = (self.merged_line(location), column)
+        ranges = filter(None, map(_RANGE.match, place.split("|")))
+        return any(
+            match[1] == path
+            and (int(match[2]), int(match[3])) <= position <= (int(match[4]), int(match[5]))
+            for match in ranges
+        )
 
     def merged_line(self, location: Location | None) -> int:
         """The inverse of `location`."""
@@ -74,7 +119,8 @@ class Design:
             return 0
         if location.path == SPECIFICATION:
             return location.line + self.first - 1
-        return location.line
+        moved = location.path == self.path and location.line >= self.first
+        return location.line + self.length if moved else location.line
 
     def statement(self, location: Location | None) -> str:
         """Returns the source line of a check, which says more than its generated name."""
@@ -87,11 +133,19 @@ class Design:
 
     def assert_lines(self) -> list[int]:
         """Returns the lines of the specification that hold an assertion."""
+        return sorted({line for line, _ in self.asserts()})
+
+    def asserts(self) -> list[tuple[int, int]]:
+        """Returns the line and the column at which each assertion of the specification begins."""
         if not self.length:
             return []
         lines = self.files[self.path].splitlines()[self.first - 1 :][: self.length - 1]
         root = parse(_WRAPPER + "\n".join(lines) + "\nendmodule", Language.VERILOG)
-        return sorted({node.start_point.row for node in walk(root) if node.type == "assert"})
+        return sorted(
+            (node.start_point.row, node.start_point.column + 1)
+            for node in walk(root)
+            if node.type == "assert"
+        )
 
 
 def insert(task: Task) -> Design:
@@ -125,8 +179,14 @@ def outline(unit: Unit) -> str:
 
 
 def _audit(specification: str, unit: Unit) -> None:
-    """Rejects anything that could change the design instead of observing it."""
+    """Rejects anything that could change the design instead of observing it, and anything that
+    keeps the rules below from seeing what the specification says."""
     root = parse(f"{_WRAPPER}{specification}\nendmodule", Language.VERILOG)
+    if broken := next((n for n in walk(root) if n.type == "ERROR" or n.is_missing), None):
+        line = max(broken.start_point.row, 1)
+        raise SpecificationError(f"Line {line} of the specification is not valid Verilog.")
+    if len(root.named_children) != 1:
+        raise SpecificationError("A specification must not end the module or begin another.")
     declared = _declared(root)
     known = _identifiers(parse(unit.text, Language.VERILOG))
     if clash := sorted(declared & known):
@@ -137,6 +197,9 @@ def _audit(specification: str, unit: Unit) -> None:
     for node in walk(root):
         if node.type in _FORBIDDEN:
             raise SpecificationError(f"A specification must not {_FORBIDDEN[node.type]}.")
+        if node.child_count == 0 and text_of(node).startswith("`"):
+            # A macro can spell `assume` in a way that only the engine reads.
+            raise SpecificationError("A specification must not use macros or directives.")
         if node.type in _LVALUES and not any(child.type in _LVALUES for child in node.children):
             name = next((text_of(n) for n in walk(node) if n.type == "simple_identifier"), "")
             if name not in declared:
@@ -179,9 +242,57 @@ def assumptions_of(task: Task) -> Iterator[Assumption]:
         yield Assumption(kind="bound", condition=condition, reason="Other values not examined")
 
 
+def unaudited(task: Task, design: Design, netlist: dict[str, Any]) -> Iterator[Assumption]:
+    """Yields the assumptions of the synthesised design that reading its text does not find.
+
+    A macro or a header can state one where no rule above looks. One that comes from the
+    specification after all cannot have been audited, so it is an error.
+    """
+    stated = list(_stated(task))
+    cells = [
+        (cell["attributes"].get("src") or name, cell)
+        for module in netlist["modules"].values()
+        for name, cell in module["cells"].items()
+    ]
+    places = dict.fromkeys(
+        place
+        for place, cell in cells
+        if cell["type"] in _ASSUMED or cell["parameters"].get("FLAVOR") in ("assume", "fair")
+    )
+    for place in places:
+        if any(design.holds(place, location, column) for location, column in stated):
+            continue
+        location = design.location(place)
+        if location is not None and location.path == SPECIFICATION:
+            raise SpecificationError(
+                f"Line {location.line} of the specification assumes something in a way that "
+                "cannot be audited."
+            )
+        where = f"{location.path}:{location.line}" if location else place
+        yield Assumption(
+            kind="precondition",
+            condition=design.statement(location) or where,
+            reason=f"In the sources at {where}",
+        )
+
+
+def _stated(task: Task) -> Iterator[tuple[Location, int]]:
+    """Yields where the text of the design and of the specification begins an assumption."""
+    units = [task.unit, *_modules(task)]
+    for path in dict.fromkeys(unit.path for unit in units):
+        for node in _assumes(parse(task.sources[path], Language.VERILOG)):
+            line = node.start_point.row + 1
+            if any(u.path == path and u.line <= line <= u.end_line for u in units):
+                yield Location(path=path, line=line), node.start_point.column + 1
+    if task.specification:
+        wrapped = f"{_WRAPPER}{task.specification}\nendmodule"
+        for node in _assumes(parse(wrapped, Language.VERILOG)):
+            place = Location(path=SPECIFICATION, line=node.start_point.row)
+            yield place, node.start_point.column + 1
+
+
 def _assumes(root: Node) -> Iterator[Node]:
-    kinds = {"simple_immediate_assume_statement", "assume_property_statement"}
-    return (node for node in walk(root) if node.type in kinds)
+    return (node for node in walk(root) if node.type in _ASSUMES)
 
 
 def _guarded(assume: Node) -> str:
@@ -264,6 +375,14 @@ def files_of(task: Task) -> list[str]:
 
 def folders_of(paths: Iterable[str]) -> list[str]:
     return sorted({str(PurePosixPath(path).parent) for path in paths})
+
+
+def unreadable(paths: Iterable[str]) -> str | None:
+    """Returns a path that a script of Yosys or a list of files of SymbiYosys cannot name.
+
+    Neither has a way to quote a space, and both give a meaning to other characters.
+    """
+    return next((path for path in paths if not _PATH.fullmatch(path)), None)
 
 
 def clock_edges(netlist: dict[str, Any]) -> set[tuple[object, ...]]:

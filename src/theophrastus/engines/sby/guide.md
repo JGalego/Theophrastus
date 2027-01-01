@@ -15,6 +15,8 @@ Write Verilog statements without a surrounding module. They are inserted before 
 - Guard every use of `$past` so that it is not evaluated in the first cycle.
 - Write immediate assertions as shown. Sequences such as `a |-> ##1 b` are not supported by the open-source front end. Use `if ($past(a)) assert (b);` instead.
 - Use names the design does not use.
+- Macros and directives, such as `` `define ``, `` `include `` and `` `ifdef ``, are rejected. So is `restrict`. State an assumption with `assume`, where the report can show it.
+- The statements must be valid Verilog and stay inside the module. Do not write `endmodule`.
 - Start with `// depth: 40` on its own line if a check only becomes reachable after more than 20 cycles.
 
 ## Example

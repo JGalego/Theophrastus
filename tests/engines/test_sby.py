@@ -80,6 +80,9 @@ async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
         ("reg level;", "The module already has level"),
         ("fifo_level other (.clk(clk));", "must not instantiate modules"),
         ('initial $readmemh("x", started);', "`$readmemh` is not allowed"),
+        ("`define QUIET assume\nalways @* `QUIET (level < 9);", "macros or directives"),
+        ("restrict property (level < 9);", "must not use `restrict`"),
+        ("always @(posedge clk) assert (level < 9;", "is not valid Verilog"),
     ],
 )
 async def test_rejects_specifications_that_change_the_design(
@@ -88,6 +91,40 @@ async def test_rejects_specifications_that_change_the_design(
     evidence = await verify("sby", FIFO, f"{LEVEL}\n{addition}")
     assert evidence.verdict is Verdict.ERROR
     assert complaint in evidence.reason
+
+
+async def test_names_what_the_design_assumes_out_of_sight(verify: Verify) -> None:
+    macro = "`define QUIET(signal) always @(posedge clk) assume (!signal)\n"
+    hidden = "    `QUIET(write);\n    restrict property (!read);\nendmodule"
+    sources = {"fifo_level.v": macro + example("verilog/fifo_level.v").replace("endmodule", hidden)}
+    evidence = await verify("sby", FIFO, LEVEL, replace=sources)
+    assert evidence.verdict is Verdict.PROVEN
+    assert [(a.condition, a.reason) for a in evidence.assumptions[1:]] == [
+        ("`QUIET(write)", "In the sources at fifo_level.v:23"),
+        ("restrict property (!read)", "In the sources at fifo_level.v:24"),
+    ]
+
+
+async def test_finds_a_check_that_is_a_statement_of_the_module(verify: Verify) -> None:
+    """Yosys lets such a statement begin where the one before it ends."""
+    specification = f"{LEVEL}\n\nassert property (!started || level <= 4'd8);"
+    evidence = await verify("sby", FIFO, specification, replace=FIXED)
+    assert evidence.verdict is Verdict.PROVEN
+    assert [
+        (check.description, check.location and check.location.line) for check in evidence.checks
+    ] == [
+        ("if (started) assert (level <= 4'd8)", 5),
+        ("assert property (!started || level <= 4'd8)", 8),
+    ]
+
+
+async def test_finds_the_checks_of_a_file_in_a_folder_named_src(verify: Verify) -> None:
+    sources = {"src/fifo_level.v": FIXED["fifo_level.v"]}
+    evidence = await verify("sby", ("src/fifo_level.v", "fifo_level"), LEVEL, replace=sources)
+    assert evidence.verdict is Verdict.PROVEN
+    assert [check.description for check in evidence.checks] == [
+        "if (started) assert (level <= 4'd8)"
+    ]
 
 
 async def test_checks_a_design_without_a_clock(verify: Verify) -> None:
