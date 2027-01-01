@@ -3,6 +3,7 @@
 import io
 import json
 import re
+import shlex
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, override
@@ -70,7 +71,7 @@ class CbmcModule(WebAssembly):
         try:
             for command, output in commands:
                 calls[output] = [*_PLATFORM]
-                for argument in command.split():
+                for argument in shlex.split(command):
                     path = PurePosixPath(argument)
                     if path.suffix in _PREPROCESSED:
                         path = path.with_suffix(_PREPROCESSED[path.suffix])

@@ -30,7 +30,14 @@ from theophrastus.engines.c_family import (
     vocabulary,
 )
 from theophrastus.engines.harness import audit
-from theophrastus.engines.unwinding import DEFAULT, deepen, doublings, is_limited, loop_bound
+from theophrastus.engines.unwinding import (
+    DEFAULT,
+    deepen,
+    doublings,
+    is_limited,
+    loop_bound,
+    recursion_bound,
+)
 from theophrastus.sandbox import Execution
 
 _OPTIONAL_CHECKS = {
@@ -49,6 +56,12 @@ _CLAIM = "do { __CPROVER_assert(condition, claim); __CPROVER_cover(1); } while (
 _MARKER = ".no-body.__CPROVER_cover"
 _KILLED = 137
 """The exit status of a program that needed more memory than the sandbox offers."""
+# Succeeds if a result failed that is neither a limit nor the marker, which always fails. What
+# the checks reach then no longer matters, and measuring it can take as long as the search.
+_VIOLATED = r"""awk '
+/^        "property": / { limit = /\.(unwind\.[0-9]+|recursion|no-body\.__CPROVER_cover)",$/ }
+/^        "status": "FAILURE"/ && !limit { violated = 1 }
+END { exit !violated }' /tmp/out/result.json"""
 
 type Json = dict[str, Any]
 
@@ -59,14 +72,17 @@ class _Output:
     goals: list[Json]
     errors: str
     version: str
+    decided: bool
+    """Whether CBMC got as far as writing its results."""
 
     def failures(self, *kinds: str) -> list[Json]:
-        """Returns failed results whose property identifier names one of the given classes."""
-        return [
-            r
-            for r in self.results
-            if r["status"] == "FAILURE" and any(f".{kind}." in r["property"] for kind in kinds)
-        ]
+        """Returns failed results whose property identifier names one of the given classes.
+
+        The class follows the function and ends the identifier or precedes a number or a name,
+        as in `fact.recursion`, `fact.unwind.0` and `harness.no-body.copy`.
+        """
+        named = re.compile(rf"\.(?:{'|'.join(map(re.escape, kinds))})(?:\.|$)")
+        return [r for r in self.results if r["status"] == "FAILURE" and named.search(r["property"])]
 
     @property
     def incomplete(self) -> list[Json]:
@@ -121,6 +137,7 @@ def _script(workspace: Workspace, flags: str, unwind: int) -> str:
     return (
         f"{command} --trace{flags} > /tmp/out/result.json\n"
         "status=$?\n"
+        f"{_VIOLATED} && exit $status\n"
         f"{command} --cover location --cover cover > /tmp/out/coverage.json\n"
         "exit $status"
     )
@@ -131,11 +148,13 @@ def _read(execution: Execution) -> _Output:
     goals: list[Json] = []
     errors: list[str] = []
     version = ""
+    decided = False
     for name in ("result.json", "coverage.json"):
         try:
             messages: list[Json] = json.loads(execution.files.get(name, "[]"))
         except json.JSONDecodeError:
             continue  # The tool was interrupted while writing. The status explains why.
+        decided = decided or any("result" in message for message in messages)
         for message in messages:
             found = message.get("result", [])
             results += [r for r in found if not r["property"].endswith(_MARKER)]
@@ -146,7 +165,7 @@ def _read(execution: Execution) -> _Output:
                 place = message.get("sourceLocation", {})
                 prefix = f"{place['file']}:{place['line']}: " if "line" in place else ""
                 errors.append(prefix + message["messageText"])
-    return _Output(results, goals, "\n".join(errors), version)
+    return _Output(results, goals, "\n".join(errors), version, decided)
 
 
 def _is_error(message: Json) -> bool:
@@ -166,10 +185,18 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
         tools={"cbmc": output.version},
         log=output.errors or execution.stderr,
     )
-    if execution.timed_out or execution.status == _KILLED:
-        limit = "reached the time limit" if execution.timed_out else "ran out of memory"
-        update = {"verdict": Verdict.INCONCLUSIVE, "reason": f"CBMC {limit}."}
-        return common.model_copy(update=update)
+    evidence = _judge(common, output, unwind) if output.decided else common
+    if not execution.timed_out and execution.status != _KILLED:
+        return evidence
+    # What was stopped is the search or, after it, the measurement that a pass depends on.
+    if output.decided and evidence.verdict not in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
+        return evidence
+    limit = "reached the time limit" if execution.timed_out else "ran out of memory"
+    update = {"verdict": Verdict.INCONCLUSIVE, "reason": f"CBMC {limit}."}
+    return common.model_copy(update=update)
+
+
+def _judge(common: Evidence, output: _Output, unwind: int) -> Evidence:
     if output.errors or not output.results:
         return common
     if missing := output.failures("no-body"):
@@ -189,7 +216,10 @@ def _interpret(execution: Execution, assumptions: list[Assumption], unwind: int)
                 "counterexample": _counterexample(violations[0]),
             }
         )
-    assumptions = [*assumptions, *(loop_bound(_place(r), unwind) for r in incomplete)]
+    if undecided := [r for r in output.results if r["status"] != "SUCCESS" and r not in incomplete]:
+        reason = f"CBMC did not decide: {_describe(undecided[0])}."
+        return common.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+    assumptions = [*common.assumptions, *(_limit(r, unwind) for r in incomplete)]
     count = plural(len(output.results) - len(incomplete), "check")
     return common.model_copy(
         update={
@@ -205,6 +235,9 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
     """Measures what the engine could reach and withdraws a pass that never got to its checks."""
     if evidence.verdict not in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
         return evidence
+    if not output.goals:
+        reason = "CBMC did not report which code the checks reach."
+        return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
     function = task.unit.name
     goals = [g for g in output.goals if _function(g) == function]
     unreached = [g for g in goals if g["status"] != "satisfied"]
@@ -219,8 +252,16 @@ def _reject_vacuous(evidence: Evidence, output: _Output, task: Task) -> Evidence
             lines_of = reached if goal["status"] == "satisfied" else missed
             lines_of.add(int(goal["sourceLocation"]["line"]))
     skipped = [line for line in check_lines(task) if line in missed or line not in reached]
-    if skipped or coverage.reached == 0:
-        where = f"the check on line {skipped[0]} of the specification" if skipped else function
+    blocks = [g for g in goals if g["description"].startswith("block")]
+    where = ""
+    if skipped:
+        where = f"the check on line {skipped[0]} of the specification"
+    elif coverage.reached == 0:
+        where = function
+    elif not task.specification and [g["status"] for g in blocks[-1:]] != ["satisfied"]:
+        # Nothing marks the checks of a harness that the sources bring along, but its end does.
+        where = f"the end of {function}"
+    if where:
         reason = f"The pass is vacuous. No execution satisfies the assumptions and reaches {where}."
         if is_limited(evidence):
             reason += " A loop that needs more iterations than the limit can also be the cause."
@@ -276,6 +317,11 @@ def _location(result: Json) -> Location | None:
 def _place(result: Json) -> str:
     location = _location(result)
     return f"{location.path}:{location.line}" if location else result["property"]
+
+
+def _limit(result: Json, unwind: int) -> Assumption:
+    bound = recursion_bound if result["property"].endswith(".recursion") else loop_bound
+    return bound(_place(result), unwind)
 
 
 def _describe(result: Json) -> str:

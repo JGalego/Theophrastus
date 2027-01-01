@@ -4,24 +4,32 @@ Write C code that defines `void harness(void)`. The harness declares arbitrary i
 
 ## Vocabulary
 
-- `INPUT(type, name);` declares a variable that holds every possible value of its type.
-- `INPUT_ARRAY(type, name, size);` declares an array with arbitrary contents.
+- `INPUT(type, name);` declares a variable that holds every possible value of its type. It does so inside `harness` only. At the top of the file or with `static` the variable starts at zero.
+- `INPUT_ARRAY(type, name, size);` declares an array with arbitrary contents, under the same condition.
 - `REQUIRE(condition, "reason");` states a precondition that callers must meet. Use it only for obligations the documentation or code supports.
 - `BOUND(condition, "reason");` limits the search to keep it feasible. The verdict is then at most a bounded pass.
 - `CHECK(condition, "claim");` states what must hold. The claim is a short sentence a reader understands without the code.
+
+Write every reason and claim as text in quotes on one line, without a backslash.
 
 CBMC checks memory safety, division by zero, invalid shifts and signed overflow without being asked.
 
 ## Rules
 
-- Call the target with inputs, not constants. A constant limits the verdict to that value.
-- Declare structures with `INPUT` and constrain their fields with `REQUIRE`. Pass their address when the target takes a pointer.
-- For a pointer and a length, declare an array of a small fixed size and `BOUND` the length to it.
+- Call the target in `harness` itself and on every path. A call through a helper function limits the verdict, and so does a call that an `if`, a `switch`, `?:`, `&&` or `||` can skip, unless an input that is used for nothing else decides it. A call through a pointer is rejected.
+- Pass each input to the target as it is, or as `&name` when the target takes a pointer. A constant, a cast, a sum, a copy or an element of an array limits the verdict to the values it can take.
+- Leave an input alone until the target has it. Do not assign to it, and do not pass its address or a member of it to another function first. After the call you may.
+- Give every parameter its own input. The same input in two places only covers equal arguments.
+- Declare structures with `INPUT` and constrain their fields with `REQUIRE`.
+- For a pointer and a length, declare an array of a small fixed size and `BOUND` the length to it. To cover every length, allocate `type *name = malloc(length * sizeof(type));` with an `INPUT` as the length. Any other size is a bound, and so is `calloc`.
+- Fill allocated memory from inputs if its contents matter, with one input for each place and for nothing else. Otherwise running a counterexample does not reproduce them.
 - Never declare a pointer with `INPUT`. An arbitrary pointer points nowhere.
-- If the sources call a function they do not define, define it in the specification with the weakest behaviour that is realistic.
+- Write a loop as `for (int i = 0; i < limit; i++)` and change neither `i` nor the limit in its body. Any other loop might not end and is reported as a bound. A loop around the call limits the verdict to its number of iterations, unless its limit is an input that is used for nothing else.
+- A `return`, `break` or `continue` before the call of the target is a bound too. `goto` is rejected, and so are functions that end the program, such as `exit` and `abort`.
+- State assumptions with `REQUIRE` and `BOUND`. The only directive is `#include` of a header, so define no macros.
+- If the sources call a function they do not define, define it in the specification with the weakest behaviour that is realistic. Do not define a function under the name of one in the project, and use the name of the target for nothing but the call.
 - Include the header of every library function you call, such as `<stdlib.h>` for `malloc`.
-- Fill allocated memory from inputs if its contents matter. Otherwise running a counterexample does not reproduce them.
-- Loops are unwound automatically. Start with `// unwind: 9` on its own line if you know that more than eight iterations are needed.
+- Loops and recursion are unwound automatically. Start with `// unwind: 9` on its own line if you know that more than eight iterations or nested calls are needed. The number is at least 1.
 - More checks can be enabled with `// checks: memory-leak, unsigned-overflow, conversion, pointer-overflow, float-overflow, nan`.
 
 ## Example

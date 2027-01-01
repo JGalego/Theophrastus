@@ -1,13 +1,14 @@
 """What the C and C++ engines share: the vocabulary, the workspace and counterexample replay."""
 
 import re
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from theophrastus.analysis import Unit, language_of, parse, text_of, walk
 from theophrastus.domain import Assumption, Counterexample, Evidence, Language
-from theophrastus.engines.base import Task
+from theophrastus.engines.base import SpecificationError, Task
 from theophrastus.engines.harness import ENTRY
 from theophrastus.engines.signature import signature_of
 from theophrastus.sandbox import Sandbox
@@ -26,11 +27,13 @@ _VIOLATION = re.compile(
 _SANITIZERS = ("address,undefined", "undefined")
 _DIRECTIVE = re.compile(r"^\s*//\s*([a-z-]+)\s*:\s*([\w ,-]+?)\s*$", re.MULTILINE)
 _INPUT = re.compile(r"\bINPUT(?:_ARRAY)?\([^(),]+,\s*(\w+)")
+_UNINITIALISED = """#define INPUT(type, name) type name
+#define INPUT_ARRAY(type, name, size) type name[size]"""
+"""Declares inputs for an engine that lets a variable without a value hold every value."""
 _VOCABULARY = """#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#define INPUT(type, name) type name
-#define INPUT_ARRAY(type, name, size) type name[size]
+{inputs}
 #define REQUIRE(condition, reason) {assume}(condition)
 #define BOUND(condition, reason) {assume}(condition)
 #define CHECK(condition, claim) {check}
@@ -68,12 +71,13 @@ class Workspace:
 
     @property
     def arguments(self) -> str:
-        """The translation units, include paths and entry point as command line arguments."""
-        return " ".join([*self.units, *self.includes, "--function", self.entry])
+        """The translation units, include paths and entry point, quoted for a shell."""
+        units = map(_operand, self.units)
+        return shlex.join([*units, *self.includes, "--function", self.entry])
 
 
-def vocabulary(assume: str, check: str) -> str:
-    return _VOCABULARY.format(assume=assume, check=check)
+def vocabulary(assume: str, check: str, inputs: str = _UNINITIALISED) -> str:
+    return _VOCABULARY.format(assume=assume, check=check, inputs=inputs)
 
 
 def directives(specification: str) -> dict[str, str]:
@@ -149,7 +153,7 @@ async def replay(
     # The trace omits inputs that do not matter to the violation, so any value will do for them.
     inputs = dict.fromkeys(_INPUT.findall(task.specification), "{0}") | dict(values)
     defines = "".join(f"#define INPUT_{name} {value}\n" for name, value in inputs.items())
-    sources = " ".join([path, *_linked(task), *_includes(task.sources)])
+    sources = shlex.join([path, *map(_operand, _linked(task)), *_includes(task.sources)])
     for sanitizers in _SANITIZERS:
         compiler = "g++" if cpp else "gcc"
         build = f"{compiler} -g -fsanitize={sanitizers} {sources} -o {_REPRODUCER}"
@@ -181,13 +185,25 @@ async def replay(
 
 def _linked(task: Task) -> list[str]:
     """Returns the other source files that define functions the target reaches."""
-    files: list[str] = []
-    provided = {unit.name for unit in task.code.units if unit.path == task.unit.path}
-    for unit in task.code.dependencies(task.unit):
-        if unit.name not in provided and not _is_header(unit.path):
-            files.append(unit.path)
-            provided |= {other.name for other in task.code.units if other.path == unit.path}
-    return files
+    own = {unit.name for unit in task.code.units if unit.path == task.unit.path}
+    reached = [
+        unit
+        for unit in task.code.dependencies(task.unit)
+        if unit.name not in own and not _is_header(unit.path)
+    ]
+    for unit in reached:
+        places = sorted({other.path for other in reached if other.name == unit.name})
+        if len(places) > 1:
+            raise SpecificationError(
+                f"{unit.name} is defined in {' and '.join(places)}, and nothing tells which of "
+                f"them {task.unit.name} calls."
+            )
+    return list(dict.fromkeys(unit.path for unit in reached))
+
+
+def _operand(path: str) -> str:
+    """Keeps a command from reading a path that starts with a dash as an option."""
+    return f"./{path}" if path.startswith("-") else path
 
 
 def _includes(sources: Mapping[str, str]) -> list[str]:

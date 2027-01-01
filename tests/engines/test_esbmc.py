@@ -30,14 +30,14 @@ FIVE_PUSHES = """void harness() {
     CHECK(stack.size() <= BoundedStack::kCapacity, "size never exceeds the capacity");
 }"""
 TRANSFER = """void harness() {
-    INPUT(uint32_t, first);
-    INPUT(uint32_t, second);
+    INPUT(Account, first);
+    INPUT(Account, second);
     INPUT(uint32_t, amount);
     INPUT(bool, same);
-    REQUIRE(first <= 1000000 && second <= 1000000, "the bank limits every account");
-    Account accounts[] = {{first}, {second}};
-    transfer(accounts[0], accounts[same ? 0 : 1], amount);
-    CHECK(accounts[0].balance + accounts[1].balance == first + second, "no money appears");
+    REQUIRE(first.balance <= 1000000 && second.balance <= 1000000, "the bank limits accounts");
+    uint32_t before = first.balance + second.balance;
+    if (same) transfer(first, first, amount); else transfer(first, second, amount);
+    CHECK(first.balance + second.balance == before, "no money appears");
 }"""
 TWO_THREADS = """#include <pthread.h>
 static void *worker(void *) { deposit(1); return nullptr; }
@@ -57,11 +57,15 @@ async def test_proves_an_unbounded_loop_by_induction(verify: Verify) -> None:
     assert evidence.verdict is Verdict.PROVEN
 
 
-async def test_proves_histories_longer_than_the_first_bound(verify: Verify) -> None:
+async def test_keeps_a_pass_for_histories_longer_than_the_first_bound(verify: Verify) -> None:
     limit = 'INPUT(unsigned, operations);\n    REQUIRE(operations >= 20, "long histories");'
     long = EVERY_HISTORY.replace("INPUT(unsigned, operations);", limit)
     evidence = await verify("esbmc", PUSH, long, replace=FIXED)
-    assert evidence.verdict is Verdict.PROVEN
+    assert evidence.verdict is Verdict.BOUNDED_PASS
+    # The requirement is about the harness and not about a caller, so it limits the verdict.
+    assert [a.condition for a in evidence.assumptions if a.kind == "bound"] == [
+        "The target runs once per iteration of a harness loop: i < operations"
+    ]
 
 
 async def test_replays_an_out_of_bounds_write(verify: Verify) -> None:
@@ -77,7 +81,41 @@ async def test_shows_structures_in_a_counterexample(verify: Verify) -> None:
     assert evidence.verdict is Verdict.COUNTEREXAMPLE, evidence.log
     assert evidence.counterexample is not None
     assert evidence.counterexample.replayed
-    assert evidence.counterexample.steps
+    assert "first" in evidence.counterexample.steps[0].values
+
+
+async def test_proves_a_transfer_between_accounts_that_may_be_one(verify: Verify) -> None:
+    source = example("cpp/transfer.cpp")
+    fixed = source.replace("from.balance = remaining;", "from.balance -= amount;").replace(
+        "to.balance = increased;", "to.balance += amount;"
+    )
+    evidence = await verify(
+        "esbmc", ("transfer.cpp", "transfer"), TRANSFER, replace={"transfer.cpp": fixed}
+    )
+    assert evidence.verdict is Verdict.PROVEN, evidence.reason
+
+
+async def test_verifies_a_file_in_a_folder_with_a_space_in_its_name(verify: Verify) -> None:
+    path = "my folder/bounded_stack.cpp"
+    header = "my folder/bounded_stack.hpp"
+    sources = {path: FIXED["bounded_stack.cpp"], header: example("cpp/bounded_stack.hpp")}
+    evidence = await verify("esbmc", (path, "BoundedStack::push"), EVERY_HISTORY, replace=sources)
+    assert evidence.verdict is Verdict.PROVEN, evidence.reason
+
+
+async def test_notices_a_harness_that_runs_something_else_under_the_name_of_the_target(
+    verify: Verify,
+) -> None:
+    other = "struct Counter { int pushes = 0; bool push(int) { return ++pushes > 0; } };\n"
+    specification = """void harness() {
+    Counter counter;
+    INPUT(int, value);
+    CHECK(counter.push(value), "a push is counted");
+}"""
+    sources = {"bounded_stack.cpp": FIXED["bounded_stack.cpp"] + other}
+    evidence = await verify("esbmc", PUSH, specification, replace=sources)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert evidence.reason.endswith("reaches BoundedStack::push.")
 
 
 async def test_reports_a_limited_history_as_bounded(verify: Verify) -> None:

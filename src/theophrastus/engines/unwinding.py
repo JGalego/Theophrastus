@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable, Iterable
 
 from theophrastus.domain import Assumption, Evidence, Verdict
+from theophrastus.engines.base import SpecificationError
 
 DEFAULT = 8
 _MAXIMUM = 256
@@ -15,6 +16,11 @@ def loop_bound(place: str, unwind: int) -> Assumption:
     return Assumption(kind="bound", condition=condition, reason=_REASON)
 
 
+def recursion_bound(place: str, unwind: int) -> Assumption:
+    condition = f"The recursion at {place} goes at most {unwind} calls deep"
+    return Assumption(kind="bound", condition=condition, reason=_REASON)
+
+
 def context_bound(contexts: int) -> Assumption:
     condition = f"Execution switches between threads at most {contexts} times"
     return Assumption(kind="bound", condition=condition, reason=_REASON)
@@ -22,6 +28,8 @@ def context_bound(contexts: int) -> Assumption:
 
 def doublings(unwind: int) -> list[int]:
     """Returns the loop bounds to try, starting with `unwind`."""
+    if unwind < 1:
+        raise SpecificationError(f"`// unwind: {unwind}` is not a bound of at least 1.")
     bounds = [unwind]
     while bounds[-1] * 2 <= _MAXIMUM:
         bounds.append(bounds[-1] * 2)
@@ -37,17 +45,20 @@ async def deepen[T](
     bounds: Iterable[int],
     seconds: int,
 ) -> tuple[Evidence, T]:
-    """Calls `attempt(bound, seconds)` with growing bounds while the bound limits the result."""
+    """Calls `attempt(bound, seconds)` with growing bounds while the bound limits the result.
+
+    A violation within a bound is a violation, and an attempt that fails says nothing against
+    what a smaller bound found.
+    """
     remaining = float(seconds)
     best: tuple[Evidence, T] | None = None
     for bound in bounds:
         evidence, output = await attempt(bound, max(int(remaining), 1))
         remaining -= evidence.seconds
-        limited = is_limited(evidence)
-        if best is not None and not limited and evidence.verdict in _FAILED:
-            return best
-        best = evidence, output
-        if not limited or remaining <= 1:
+        if best is None or evidence.verdict not in _FAILED or best[0].verdict in _FAILED:
+            best = evidence, output
+        found = evidence.verdict is Verdict.COUNTEREXAMPLE
+        if found or not is_limited(evidence) or remaining <= 1:
             return best
     if best is None:
         raise ValueError("At least one bound is required.")

@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import Verify
+from tests.conftest import Verify, example
 from theophrastus.domain import Verdict
 
 pytestmark = [pytest.mark.engine, pytest.mark.anyio]
@@ -51,6 +51,7 @@ LIBRARY = """#include <stdlib.h>
 #include <string.h>
 void harness(void) {
     INPUT(int, year);
+    CHECK(!is_leap_year(year) || year % 2 == 0, "leap years are even");
     int *years = calloc(1, sizeof(int));
     REQUIRE(years != NULL, "there is enough memory");
     CHECK(years[0] == 0, "new memory is empty");
@@ -60,7 +61,6 @@ void harness(void) {
     more[1] = abs(more[0] / 2);
     CHECK(more[1] >= 0, "the second is positive");
     CHECK(more[0] == year, "the first moved");
-    CHECK(!is_leap_year(year) || year % 2 == 0, "leap years are even");
     memset(more, 0, sizeof(int));
     CHECK(more[0] == 0, "the first is gone");
     free(more);
@@ -112,6 +112,26 @@ async def test_reports_a_limited_search_as_bounded(verify: Verify) -> None:
     conditions = [a.condition for a in evidence.assumptions if a.kind == "bound"]
     assert "0 <= length && length <= 5" in conditions
     assert not any("unwound" in condition for condition in conditions)
+
+
+async def test_reports_a_recursion_that_exceeds_the_limit_as_bounded(verify: Verify) -> None:
+    code = "unsigned depth(unsigned n) { return n == 0 ? 0 : 1 + depth(n - 1); }"
+    specification = """void harness(void) {
+    INPUT(unsigned, n);
+    CHECK(depth(n) == n, "counts down to zero");
+}"""
+    evidence = await verify("cbmc", ("a.c", "depth"), specification, replace={"a.c": code})
+    assert evidence.verdict is Verdict.BOUNDED_PASS, evidence.reason
+    conditions = [assumption.condition for assumption in evidence.assumptions]
+    assert "The recursion at a.c:1 goes at most 256 calls deep" in conditions
+
+
+async def test_verifies_a_file_in_a_folder_with_a_space_in_its_name(verify: Verify) -> None:
+    sources = {
+        f"my folder/{name}": example(f"c/{name}") for name in ("ring_buffer.c", "ring_buffer.h")
+    }
+    evidence = await verify("cbmc", ("my folder/ring_buffer.c", "ring_push"), PUSH, replace=sources)
+    assert evidence.verdict is Verdict.PROVEN, evidence.log
 
 
 async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:

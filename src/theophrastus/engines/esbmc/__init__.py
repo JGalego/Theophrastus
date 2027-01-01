@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any, override
 
-from theophrastus.analysis import Unit
+from theophrastus.analysis import Unit, parse, text_of, walk
 from theophrastus.domain import (
     Assumption,
     Check,
@@ -20,7 +20,7 @@ from theophrastus.domain import (
     Step,
     Verdict,
 )
-from theophrastus.engines.base import Engine, Task, passed, plural
+from theophrastus.engines.base import Engine, SpecificationError, Task, passed, plural
 from theophrastus.engines.c_family import (
     HEADER,
     PLATFORM,
@@ -48,8 +48,17 @@ _MIN_CONTEXTS = 2
 _MAX_INDUCTION_DEPTH = 32
 _CHECKS = "--overflow-check --memory-leak-check --ub-shift-check"
 _ASSUME = "__ESBMC_assume"
+# ESBMC loses track of a structure that never got a value once a reference to it goes to one of
+# two calls, and then reports a violation that is none. An explicit arbitrary value avoids that.
+_INPUTS = """#ifdef __cplusplus
+extern "C"
+#endif
+void __ESBMC_init_object(void *);
+#define INPUT(type, name) type name; __ESBMC_init_object(&name)
+#define INPUT_ARRAY(type, name, size) type name[size]; __ESBMC_init_object(&name)"""
 _CANARY = "theophrastus_canary"
 _FALSE_CLAIM = "do { (void)(condition); __ESBMC_assert(0, claim); } while (0)"
+_ENTERED = '__ESBMC_assert(0, "the target");'
 _STATUS = {"PASSED": "passed", "FAILED": "failed"}
 _VERSION = re.compile(r"ESBMC version (\S+)")
 _SECTION = re.compile(r"^(\S.*), function .+$")
@@ -57,6 +66,9 @@ _SECTION = re.compile(r"^(\S.*), function .+$")
 _MEMBER = re.compile(r"\{.*?\.(\w+)=([^,{}]+?)(?:,.*)? \}\.\1")
 _RESULT = re.compile(r"^\s+([A-Z]+)\s+\[(.+?)\]\s+line\s+(\d+)\s+(.+)$")
 _BASE_CASE = "Checking base case, k ="
+_VERDICT = re.compile(r"^VERIFICATION (\w+)$", re.MULTILINE)
+_VIOLATED = 1
+"""The exit status of ESBMC after it found a violation."""
 _NO_BODY = re.compile(r"no body for function (\w+)")
 _ERROR = re.compile(r"^(?:ERROR: .+|\S+:\d+:\d+: error: .+)$", re.MULTILINE)
 
@@ -94,10 +106,13 @@ class Esbmc(Engine):
 
     async def _verify(self, task: Task) -> Evidence:
         assumptions = [*audit(task), PLATFORM]
-        header = vocabulary(_ASSUME, "__ESBMC_assert(condition, claim)")
+        header = vocabulary(_ASSUME, "__ESBMC_assert(condition, claim)", _INPUTS)
         workspace = prepare(task, header)
         options = directives(task.specification)
         unwind = int(options.get("unwind", DEFAULT))
+        first = int(options.get("contexts", _MIN_CONTEXTS))
+        if min(unwind, first) < 1:
+            raise SpecificationError("`// unwind:` and `// contexts:` take a bound of at least 1.")
         threaded = task.concern is Concern.CONCURRENCY
 
         async def attempt(contexts: int, seconds: int) -> tuple[Evidence, Execution]:
@@ -115,7 +130,6 @@ class Esbmc(Engine):
             )
             return evidence, execution
 
-        first = int(options.get("contexts", _MIN_CONTEXTS))
         contexts = range(first, first + _MIN_CONTEXTS + 1) if threaded else [0]
         evidence, execution = await deepen(attempt, contexts, task.timeout)
         if evidence.verdict in (Verdict.PROVEN, Verdict.BOUNDED_PASS):
@@ -131,19 +145,21 @@ class Esbmc(Engine):
         """Replaces every claim with a false one. An engine that still passes never got there."""
         path = f"{_CANARY}{PurePosixPath(workspace.units[0]).suffix}"
         end = '__ESBMC_assert(0, "the end of the harness");'
-        canary = replace(
-            workspace,
-            units=[path, *workspace.units[1:]],
-            entry=_CANARY,
-            files={
-                **workspace.files,
-                HEADER: vocabulary(_ASSUME, _FALSE_CLAIM),
-                path: f'#include "{workspace.units[0]}"\n'
-                f"void {_CANARY}(void) {{ {workspace.entry}(); {end} }}\n",
-            },
-        )
+        files = {
+            **workspace.files,
+            HEADER: vocabulary(_ASSUME, _FALSE_CLAIM, _INPUTS),
+            path: f'#include "{workspace.units[0]}"\n'
+            f"void {_CANARY}(void) {{ {workspace.entry}(); {end} }}\n",
+        }
         # ESBMC does not list the claims that it finds unreachable while it simplifies.
         claims = Counter([(path, 2), *((SPECIFICATION, line) for line in check_lines(task))])
+        target = task.unit
+        if task.specification:
+            # A harness can call something else by the name of the target. A claim that is
+            # false at the start of the target tells whether an execution gets there.
+            files[target.path], line = _marked(task)
+            claims[target.path, line] += 1
+        canary = replace(workspace, units=[path, *workspace.units[1:]], entry=_CANARY, files=files)
         reached: set[tuple[str, int, str]] = set()
         remaining = float(task.timeout)
         for bound in bounds:
@@ -163,7 +179,9 @@ class Esbmc(Engine):
         if not missed:
             return evidence
         file, line = min(missed)
-        where = f"line {line} of the specification" if file == SPECIFICATION else "its end"
+        where = {SPECIFICATION: f"line {line} of the specification", path: "its end"}.get(
+            file, target.name
+        )
         reason = (
             f"The pass may be vacuous. Within {bound} loop iterations, ESBMC found no execution of "
             f"the harness that reaches {where}."
@@ -209,8 +227,15 @@ def _interpret(execution: Execution, assumptions: list[Assumption]) -> Evidence:
                 "counterexample": _counterexample(failed[0], _violations(execution)),
             }
         )
+    # ESBMC repeats the text of claims and the names of files, so only a whole line counts, and
+    # only the last one, which nothing follows that a specification could have written.
+    verdict = (_VERDICT.findall(output) or [""])[-1]
+    if verdict == "FAILED" or execution.status == _VIOLATED:
+        reason = "ESBMC reported a violation that the adapter could not read."
+        return common.model_copy(update={"reason": reason})
     count = plural(len(results), "check")
-    if "VERIFICATION SUCCESSFUL" in output:
+    proved = verdict == "SUCCESSFUL" and execution.status == 0
+    if proved and all(result.status == "PASSED" for result in results):
         return common.model_copy(
             update={
                 "verdict": passed(assumptions),
@@ -218,6 +243,21 @@ def _interpret(execution: Execution, assumptions: list[Assumption]) -> Evidence:
             }
         )
     return _undecided(common, execution)
+
+
+def _marked(task: Task) -> tuple[str, int]:
+    """Returns the file of the target with a false claim where the target starts, and its line."""
+    unit = task.unit
+    source = task.sources[unit.path]
+    for node in walk(parse(source, unit.language)):
+        body = node.child_by_field_name("body")
+        if body is None or body.type != "compound_statement" or text_of(node) != unit.text:
+            continue
+        data = source.encode(errors="surrogateescape")
+        start = body.start_byte + 1
+        marked = data[:start] + _ENTERED.encode() + data[start:]
+        return marked.decode(errors="surrogateescape"), body.start_point.row + 1
+    return source, unit.line
 
 
 def _depth(execution: Execution) -> int:
