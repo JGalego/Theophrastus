@@ -4,7 +4,7 @@ Some questions are about mathematics and not about code. Theophrastus uses [Lean
 
 ## Existing proofs
 
-If you submit Lean files, Theophrastus compiles them, has the kernel check every declaration once more and reports every theorem you wrote. A proof that relies on `sorry`, on `native_decide` or on an axiom of its own is inconclusive, and the report names what is missing.
+If you submit Lean files, Theophrastus compiles them and reports every theorem you wrote. A proof that relies on `sorry`, on `native_decide` or on an axiom of its own is inconclusive, and the report names what is missing.
 
 A file is checked as a whole, so its name appears twice:
 
@@ -12,6 +12,14 @@ A file is checked as a whole, so its name appears twice:
 cd examples/lean
 theophrastus check lean Wraparound.lean Wraparound.lean
 ```
+
+## How a proof is checked
+
+Lean runs what a file says while it compiles it. A macro, a tactic or an `#eval` can be any program, so nothing that a compilation prints can be believed.
+
+Theophrastus therefore compiles a file in one container and judges it in another. The second container receives the compiled modules and none of the sources. It loads Lean and Mathlib, reads the modules as data and has the kernel check every declaration in them. The theorems in the report and the axioms they rely on come from what the kernel accepted there.
+
+The report states each theorem as the kernel holds it, in the notation of Lean and Mathlib. Notation that the file defines does not appear, so a statement cannot hide behind it.
 
 ## Models of your code
 
@@ -24,5 +32,5 @@ For an algorithm, the model can write definitions that mirror the code and prove
 - Only Mathlib and the files you submit are available. Other packages are not.
 - A failed proof never refutes a statement.
 - A theorem whose hypotheses contradict each other is true but says nothing. Lean does not warn about it, so read the statement in the report.
-- Whatever runs a program while Lean reads a file or changes the language, such as `#eval`, `macro` and `elab`, is rejected in a specification. A file of yours that uses one is unsupported. The words count wherever they stand, also in a comment.
-- Lean runs tactics while it compiles, and the screening above knows the usual ways to run a program from one, not every way. Do not rely on a proof from a file that was written to deceive.
+- A statement means what its definitions say. The report prints the statement and not the definitions, so read them in a file you did not write.
+- The second container trusts Lean to read a compiled module safely. A module that was built to break that reader is beyond what the check defends against.

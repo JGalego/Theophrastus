@@ -15,10 +15,9 @@ The theorems hold for the model you write, not for the original code. Keep the m
 - `sorry` leaves a proof unfinished, and the verdict is then inconclusive.
 - `axiom` states something without a proof, and the verdict is then inconclusive.
 - `native_decide` trusts the compiler in place of a proof, and the verdict is then inconclusive. Use `decide`.
-- Whatever runs a program while Lean reads the file, or changes the language, is rejected wherever it stands, also in a comment, so do not mention these words there. That covers `run_cmd`, `run_tac`, `by_elab`, `#eval`, `macro`, `syntax`, `elab`, `simproc` and `initialize`, and attributes such as `implemented_by`, `extern`, `init` and `tactic`. `notation` and `infix` are allowed.
-- Options whose name begins with `debug.` are rejected.
 - Only the theorems and lemmas you write are reported. Those that Lean generates for a `structure` or an `inductive` are not.
-- After the file compiles, the kernel checks every declaration once more.
+- After the file compiles, the kernel checks every declaration once more in a second container. Nothing from the file runs there, so no macro and no option gets a false statement accepted.
+- The report states each theorem in the notation of Lean and Mathlib. Notation that the file defines does not appear there, so give the definitions clear names.
 
 ## Example
 
