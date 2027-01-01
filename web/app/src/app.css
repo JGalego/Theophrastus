@@ -80,6 +80,7 @@ textarea {
   border-color: var(--line);
   font-size: 0.9375rem;
   font-weight: 400;
+  text-align: left;
 }
 
 .fields {

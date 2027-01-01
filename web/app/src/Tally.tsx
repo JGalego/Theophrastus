@@ -20,9 +20,10 @@ export function Tally({ verdicts }: { verdicts: Partial<Record<Verdict, number>>
   return (
     <span className="tally">
       {found.map((verdict) => {
-        const [emoji, ...name] = LABELS[verdict].split(" ");
+        const [emoji, ...words] = LABELS[verdict].split(" ");
+        const name = words.join(" ");
         return (
-          <span key={verdict} title={name.join(" ")}>
+          <span key={verdict} role="img" aria-label={`${verdicts[verdict]} ${name}`} title={name}>
             {emoji} {verdicts[verdict]}
           </span>
         );

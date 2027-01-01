@@ -1,9 +1,9 @@
-import { ShieldCheck } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import { Lightbulb, ShieldCheck } from "lucide-react";
+import { type SubmitEvent, useRef, useState } from "react";
 import type { Run } from "../../shared/types";
-import { explain, type Health, request, useResource } from "./api";
+import { type Health, request, useAction, useResource } from "./api";
 import { FileField } from "./FileField";
-import { type Files, nameOf } from "./files";
+import { type Files, inFolder, nameOf } from "./files";
 import { Link, navigate } from "./router";
 
 const SUGGESTIONS = [
@@ -17,27 +17,23 @@ export function NewRun() {
   const [sources, setSources] = useState<Files>(new Map());
   const [documents, setDocuments] = useState<Files>(new Map());
   const [github, setGithub] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState("");
+  const { busy, problem, act } = useAction();
   const { data: health } = useResource<Health>("/health");
+  const field = useRef<HTMLTextAreaElement>(null);
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSending(true);
-    setProblem("");
-    try {
+    act(async () => {
       const run = await start({ objective, sources, documents, github });
       navigate(`/runs/${run.id}`);
-    } catch (error) {
-      setProblem(explain(error));
-      setSending(false);
-    }
+    });
   }
 
   return (
     <form className="new" onSubmit={submit}>
       <h1>What should always be true?</h1>
       <textarea
+        ref={field}
         aria-label="Objective"
         rows={4}
         required
@@ -49,7 +45,15 @@ export function NewRun() {
         <ul className="suggestions">
           {SUGGESTIONS.map((suggestion) => (
             <li key={suggestion}>
-              <button type="button" className="plain" onClick={() => setObjective(suggestion)}>
+              <button
+                type="button"
+                className="plain"
+                onClick={() => {
+                  setObjective(suggestion);
+                  field.current?.focus();
+                }}
+              >
+                <Lightbulb />
                 {suggestion}
               </button>
             </li>
@@ -83,7 +87,7 @@ export function NewRun() {
         />
       </label>
       <div className="actions">
-        <button type="submit" disabled={sending}>
+        <button type="submit" disabled={busy}>
           <ShieldCheck />
           Verify
         </button>
@@ -110,7 +114,7 @@ function Readiness({ health }: { health: Health }) {
 
 interface Submission {
   objective: string;
-  sources?: Files;
+  sources: Files;
   documents?: Files;
   github?: string;
   previous?: string;
@@ -119,10 +123,10 @@ interface Submission {
 export function start({ objective, sources, documents, github, previous }: Submission) {
   const form = new FormData();
   form.append("objective", objective);
-  if (github) form.append("github", github);
+  if (github && sources.size === 0) form.append("github", github);
   if (previous) form.append("previous_id", previous);
-  if (sources) form.append("name", nameOf(sources));
-  for (const [path, file] of sources ?? []) form.append("files", file, path);
+  form.append("name", nameOf(sources));
+  for (const [path, file] of inFolder(sources)) form.append("files", file, path);
   for (const [path, file] of documents ?? []) form.append("documents", file, path);
   return request<Run>("/runs", { method: "POST", body: form });
 }

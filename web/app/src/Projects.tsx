@@ -1,13 +1,13 @@
 import { Check, Pencil, Search, Trash } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
-import { type Project, type RunSummary, request, send, useResource } from "./api";
+import { type Project, type RunSummary, request, send, useAction, useResource } from "./api";
 import { Link } from "./router";
 import { StatusLabel, Tally } from "./Tally";
 
 export function Projects() {
   const { data: projects, problem, reload } = useResource<Project[]>("/projects");
   const [query, setQuery] = useState("");
-  if (!projects) return <p role="alert">{problem}</p>;
+  if (!projects) return problem && <p role="alert">{problem}</p>;
   if (projects.length === 0) {
     return (
       <>
@@ -46,18 +46,23 @@ export function Projects() {
 
 function ProjectView({ project, onChange }: { project: Project; onChange: () => void }) {
   const [name, setName] = useState<string>();
+  const { problem, act } = useAction();
 
-  async function rename(event: SubmitEvent) {
+  function rename(event: SubmitEvent) {
     event.preventDefault();
-    await send("PATCH", `/projects/${project.id}`, { name });
-    setName(undefined);
-    onChange();
+    act(async () => {
+      await send("PATCH", `/projects/${project.id}`, { name });
+      setName(undefined);
+      onChange();
+    });
   }
 
-  async function remove() {
+  function remove() {
     if (!confirm(`Delete ${project.name} with all its runs and evidence?`)) return;
-    await request(`/projects/${project.id}`, { method: "DELETE" });
-    onChange();
+    act(async () => {
+      await request(`/projects/${project.id}`, { method: "DELETE" });
+      onChange();
+    });
   }
 
   return (
@@ -92,6 +97,7 @@ function ProjectView({ project, onChange }: { project: Project; onChange: () => 
           </form>
         )}
       </header>
+      {problem && <p role="alert">{problem}</p>}
       <p className="muted">{project.origin}</p>
       <ul>
         {project.runs.map((run) => (

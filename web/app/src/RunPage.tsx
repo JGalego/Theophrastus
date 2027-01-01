@@ -1,10 +1,10 @@
 import { ArrowRight, Check, FileText, Package, Square } from "lucide-react";
-import { type SubmitEvent, useEffect, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { PropertyView } from "../../shared/PropertyView";
 import { Prose } from "../../shared/Prose";
 import type { Property, Run, Verdict } from "../../shared/types";
 import { LABELS, VerdictLabel } from "../../shared/VerdictLabel";
-import { explain, type Project, request, send, useResource } from "./api";
+import { type Project, request, send, useAction, useResource } from "./api";
 import { FileField } from "./FileField";
 import type { Files } from "./files";
 import { start } from "./NewRun";
@@ -12,6 +12,9 @@ import { Link, navigate } from "./router";
 import { StatusLabel, Tally } from "./Tally";
 
 const ACTIVE = new Set(["queued", "running"]);
+const RETRY = 3000;
+/** What to say about a property that has no verdict to show. */
+const UNDECIDED = { pending: "Waiting", running: "Working", done: "Not verified" };
 
 interface Event {
   sequence: number;
@@ -22,10 +25,12 @@ interface Event {
 export function RunPage({ id }: { id: string }) {
   const { data: run, problem, reload } = useResource<Run>(`/runs/${id}`);
   const { data: projects } = useResource<Project[]>("/projects");
-  const events = useEvents(id, reload);
-  if (!run) return <p role="alert">{problem}</p>;
+  const active = run !== undefined && ACTIVE.has(run.status);
+  const events = useEvents(id, active, reload);
+  const stopping = useAction();
+  if (!run) return problem && <p role="alert">{problem}</p>;
   const project = projects?.find((candidate) => candidate.id === run.project_id);
-  const active = ACTIVE.has(run.status);
+  const failure = stopping.problem || problem;
   return (
     <>
       <div className="summary">
@@ -40,7 +45,8 @@ export function RunPage({ id }: { id: string }) {
             <button
               type="button"
               className="plain"
-              onClick={() => request(`/runs/${id}/cancel`, { method: "POST" })}
+              disabled={stopping.busy}
+              onClick={() => stopping.act(() => request(`/runs/${id}/cancel`, { method: "POST" }))}
             >
               <Square />
               Stop
@@ -63,6 +69,7 @@ export function RunPage({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {failure && <p role="alert">{failure}</p>}
       {run.error && <p role="alert">{run.error}</p>}
       <Progress events={events} active={active} />
       {run.understanding && (
@@ -74,7 +81,7 @@ export function RunPage({ id }: { id: string }) {
           <p className="muted">Written by the model.</p>
         </section>
       )}
-      {run.properties.length > 0 && <Properties properties={run.properties} />}
+      {run.properties.length > 0 && <Properties properties={run.properties} active={active} />}
       {run.questions.length > 0 && <Questions run={run} active={active} onChange={reload} />}
       {run.exclusions.length > 0 && (
         <section>
@@ -97,25 +104,37 @@ export function RunPage({ id }: { id: string }) {
 }
 
 /** Follows the progress of a run and calls `changed` whenever there is something new. */
-function useEvents(id: string, changed: () => void): Event[] {
+function useEvents(id: string, active: boolean, changed: () => void): Event[] {
   const [events, setEvents] = useState<Event[]>([]);
+  const [open, setOpen] = useState(true);
+  const last = useRef(0);
+
   useEffect(() => {
-    setEvents([]);
-    const source = new EventSource(`/api/runs/${id}/events`);
+    if (!open) return;
+    const source = new EventSource(`/api/runs/${id}/events?after=${last.current}`);
+    source.onopen = changed;
     source.onmessage = ({ data }) => {
       const event: Event = JSON.parse(data);
-      setEvents((known) =>
-        known.some(({ sequence }) => sequence === event.sequence) ? known : [...known, event],
-      );
+      last.current = event.sequence;
+      setEvents((known) => [...known, event]);
       changed();
     };
-    // The server closes the stream when the run ends. The browser would open it again.
+    // The server closes the stream when the run ends. The browser would ask for it again.
     source.onerror = () => {
       source.close();
+      setOpen(false);
       changed();
     };
     return () => source.close();
-  }, [id, changed]);
+  }, [id, changed, open]);
+
+  // A stream that ended before the run did was interrupted.
+  useEffect(() => {
+    if (open || !active) return;
+    const timer = setTimeout(() => setOpen(true), RETRY);
+    return () => clearTimeout(timer);
+  }, [open, active]);
+
   return events;
 }
 
@@ -143,7 +162,7 @@ function Progress({ events, active }: { events: Event[]; active: boolean }) {
   );
 }
 
-function Properties({ properties }: { properties: Property[] }) {
+function Properties({ properties, active }: { properties: Property[]; active: boolean }) {
   const [only, setOnly] = useState<Verdict>();
   const verdicts = (Object.keys(LABELS) as Verdict[]).filter((verdict) =>
     properties.some((property) => property.verdict === verdict),
@@ -173,7 +192,7 @@ function Properties({ properties }: { properties: Property[] }) {
             {property.verdict && property.status === "done" ? (
               <VerdictLabel verdict={property.verdict} />
             ) : (
-              <span className="muted">{property.status === "running" ? "Working" : "Waiting"}</span>
+              <span className="muted">{active ? UNDECIDED[property.status] : UNDECIDED.done}</span>
             )}
             <span>
               <Prose text={property.title} />
@@ -228,12 +247,13 @@ interface AnswerProps {
 
 function Answer({ question, known, onSave }: AnswerProps) {
   const [answer, setAnswer] = useState(known);
+  const { problem, act } = useAction();
   return (
     <form
       className="answer"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(answer);
+        act(() => onSave(answer));
       }}
     >
       <input
@@ -247,6 +267,7 @@ function Answer({ question, known, onSave }: AnswerProps) {
         <Check />
         {known && answer === known ? "Saved" : "Save"}
       </button>
+      {problem && <p role="alert">{problem}</p>}
     </form>
   );
 }
@@ -254,18 +275,14 @@ function Answer({ question, known, onSave }: AnswerProps) {
 function Continue({ run }: { run: Run }) {
   const [objective, setObjective] = useState("");
   const [sources, setSources] = useState<Files>(new Map());
-  const [problem, setProblem] = useState("");
+  const { busy, problem, act } = useAction();
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    try {
+    act(async () => {
       const next = await start({ objective, sources, previous: run.id });
-      setObjective("");
-      setSources(new Map());
       navigate(`/runs/${next.id}`);
-    } catch (error) {
-      setProblem(explain(error));
-    }
+    });
   }
 
   return (
@@ -288,7 +305,7 @@ function Continue({ run }: { run: Run }) {
           onChange={setSources}
           folders
         />
-        <button type="submit">
+        <button type="submit" disabled={busy}>
           <ArrowRight />
           Continue
         </button>

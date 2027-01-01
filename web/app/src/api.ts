@@ -1,6 +1,6 @@
 /** The REST API of the server that also served this page. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RunStatus, Verdict } from "../../shared/types";
 
 export interface RunSummary {
@@ -46,18 +46,45 @@ export function send<T>(method: string, path: string, body: unknown): Promise<T>
 export function useResource<T>(path: string) {
   const [data, setData] = useState<T>();
   const [problem, setProblem] = useState("");
+  const loading = useRef(false);
+  const outdated = useRef(false);
+  // One request runs at a time, so that an older answer never replaces a newer one.
   const reload = useCallback(async () => {
-    try {
-      setData(await request<T>(path));
-      setProblem("");
-    } catch (error) {
-      setProblem(explain(error));
+    outdated.current = true;
+    if (loading.current) return;
+    loading.current = true;
+    while (outdated.current) {
+      outdated.current = false;
+      try {
+        setData(await request<T>(path));
+        setProblem("");
+      } catch (error) {
+        setProblem(explain(error));
+      }
     }
+    loading.current = false;
   }, [path]);
   useEffect(() => {
     reload();
   }, [reload]);
   return { data, problem, reload };
+}
+
+/** Does what the user asked for and keeps what went wrong with it. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function act(action: () => Promise<unknown>) {
+    setBusy(true);
+    setProblem("");
+    try {
+      await action();
+    } catch (error) {
+      setProblem(explain(error));
+    }
+    setBusy(false);
+  }
+  return { busy, problem, act };
 }
 
 export function explain(error: unknown): string {

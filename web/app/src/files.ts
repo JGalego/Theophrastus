@@ -40,11 +40,23 @@ async function walk(entry: FileSystemEntry, files: Files): Promise<void> {
   }
 }
 
+/** The folder that holds every file, with its slash, or nothing. */
+function folderOf(files: Files): string {
+  const [first = ""] = files.keys();
+  const folder = first.slice(0, first.indexOf("/") + 1);
+  return [...files.keys()].every((path) => path.startsWith(folder)) ? folder : "";
+}
+
 /** The name of the folder, or of the only file. */
 export function nameOf(files: Files): string {
   const [first = ""] = files.keys();
-  const [folder = ""] = first.split("/");
-  return files.size === 1 || folder !== first ? folder : "";
+  return folderOf(files).slice(0, -1) || (files.size === 1 ? first : "");
+}
+
+/** The files under their paths inside the folder, which is how the command line sends them. */
+export function inFolder(files: Files): [path: string, file: File][] {
+  const folder = folderOf(files);
+  return Array.from(files, ([path, file]) => [path.slice(folder.length), file]);
 }
 
 /** Describes files in a few words, for example `ring_buffer.c` or `src, 12 files`. */

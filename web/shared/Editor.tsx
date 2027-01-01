@@ -31,9 +31,8 @@ interface Props {
 
 export function Editor({ label, value, language, onChange, line }: Props) {
   const editable = onChange !== undefined;
-  const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<EditorView>();
   const host = useRef<HTMLDivElement>(null);
-  const view = useRef<EditorView>(null);
   const mark = useRef(new Compartment());
   const edited = useRef<(text: string) => void>(undefined);
   edited.current = (text) => {
@@ -57,17 +56,15 @@ export function Editor({ label, value, language, onChange, line }: Props) {
         mark.current.of([]),
       ],
     });
-    view.current = editor;
-    setLoaded(true);
+    setView(editor);
     return () => editor.destroy();
   }, [label, language, editable]);
 
   useLayoutEffect(() => {
-    const editor = view.current;
-    if (editor && editor.state.doc.toString() !== value) {
-      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
+    if (view && view.state.doc.toString() !== value) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
     }
-  }, [value]);
+  }, [view, value]);
 
   useEffect(() => {
     const marked = EditorView.decorations.of(({ state }) =>
@@ -75,13 +72,13 @@ export function Editor({ label, value, language, onChange, line }: Props) {
         ? Decoration.set(MARKED.range(state.doc.line(line).from))
         : Decoration.none,
     );
-    view.current?.dispatch({ effects: mark.current.reconfigure(marked) });
-  }, [line]);
+    view?.dispatch({ effects: mark.current.reconfigure(marked) });
+  }, [view, line]);
 
   return (
     <div className="editor" ref={host}>
       {/* A page that was rendered in advance shows the text before its scripts have arrived. */}
-      {!loaded && <pre>{value}</pre>}
+      {!view && <pre>{value}</pre>}
     </div>
   );
 }

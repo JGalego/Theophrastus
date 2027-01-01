@@ -58,6 +58,8 @@ export interface Property {
   verdict: Verdict | null;
   attempts: Attempt[];
   added_restrictions: Assumption[];
+  /** Why an earlier specification was violated before a later one passed, or empty. */
+  earlier_violation: string;
   fix: { explanation: string; patch: string; evidence: Evidence } | null;
 }
 

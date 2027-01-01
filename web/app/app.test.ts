@@ -1,5 +1,8 @@
 /** Uses the interface with the real server and CBMC. Only the language model is scripted. */
 
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 const SOURCE = `/* Returns the average of two readings. The result lies between them. */
@@ -43,9 +46,37 @@ test("takes an answer and continues", async ({ page }) => {
   await expect(page.getByText("Complete", { exact: true })).toBeVisible();
 });
 
+test("verifies the chosen folder and not the repository named before", async ({ page }) => {
+  const folder = join(mkdtempSync(join(tmpdir(), "theophrastus-")), "thermometer");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "average.c"), SOURCE);
+  await page.goto("/");
+  await page.getByLabel("Objective").fill("The thermometer is right.");
+  await page.getByLabel("Or a public GitHub repository").fill("https://github.com/owner/name");
+  await page.getByLabel("Code: folder").setInputFiles(folder);
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "thermometer" })).toBeVisible();
+  await expect(page.locator(".property article")).toContainText("in average.c.");
+});
+
+test("says what a stopped run did not verify", async ({ page }) => {
+  await verify(page, "The average survives a stop.");
+  await page.route("**/api/runs/*", async (route) => {
+    const run = await (await route.fetch()).json();
+    for (const property of run.properties) property.status = "pending";
+    await route.fulfill({ json: { ...run, status: "cancelled" } });
+  });
+  await page.reload();
+  await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
+  await expect(page.locator(".property > summary")).toContainText("Not verified");
+});
+
 test("manages projects", async ({ page }) => {
   await verify(page, "Nothing overflows.");
   await page.getByRole("link", { name: "average.c" }).click();
+  await page.getByLabel("Search").fill("no such project");
+  await expect(page.getByText("No project matches.")).toBeVisible();
   await page.getByLabel("Search").fill("overflows");
   await expect(page.locator(".project")).toHaveCount(1);
   await page.getByRole("button", { name: "Rename" }).click();
@@ -54,7 +85,7 @@ test("manages projects", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Thermometer" })).toBeVisible();
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText("No project matches.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Thermometer" })).toHaveCount(0);
 });
 
 test("explains that Docker is missing", async ({ page }) => {
@@ -75,7 +106,7 @@ test("explains that Docker is missing", async ({ page }) => {
 test("shows what is ready", async ({ page }) => {
   await page.goto("/setup");
   await expect(page.getByText("scripted is ready.")).toBeVisible();
-  await expect(page.getByRole("row", { name: /^🟢 CBMC/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Ready CBMC/ })).toBeVisible();
 });
 
 test("explains what went wrong", async ({ page }) => {

@@ -1,4 +1,5 @@
 import type { Step } from "./types";
+import { Values } from "./Values";
 
 const CELL = 44;
 const ROW = 34;
@@ -54,6 +55,9 @@ export function Waveform({ steps, cycle: selected, onSelect }: Props) {
           </g>
         ))}
       </svg>
+      <div className="hidden">
+        <Values steps={steps} />
+      </div>
     </div>
   );
 }

@@ -51,6 +51,13 @@ export function PropertyView({ property }: { property: Property }) {
               </ul>
             </>
           )}
+          {property.earlier_violation && (
+            <p>
+              An earlier specification was violated: <Prose text={property.earlier_violation} /> The
+              model judged that specification wrong and wrote this one, so compare them before you
+              rely on the result.
+            </p>
+          )}
           {decisive.specification && (
             <details open>
               <summary>Specification by the model</summary>

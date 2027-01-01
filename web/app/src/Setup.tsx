@@ -2,26 +2,31 @@ import { Check, Copy, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { type Health, useResource } from "./api";
 
+/** Where the command line looks for the server unless it is told otherwise. */
+const DEFAULT_URL = "http://127.0.0.1:8080";
+
 export function Setup() {
   const { data: health, problem, reload } = useResource<Health>("/health");
-  if (!health) return <p role="alert">{problem}</p>;
+  if (!health) return problem && <p role="alert">{problem}</p>;
   const missing = health.engines.filter(({ ready }) => !ready);
+  const server = location.origin === DEFAULT_URL ? "" : `--server ${location.origin} `;
+  const mcp = `theophrastus ${server}mcp`;
   return (
     <>
       <h1>Setup</h1>
       <section>
         <h2>Model</h2>
         <p>
-          {health.model_problem ? "🔴" : "🟢"} <strong>{health.model}</strong>{" "}
-          {health.model_problem || "is ready."}
+          <span aria-hidden="true">{health.model_problem ? "🔴" : "🟢"}</span>{" "}
+          <strong>{health.model}</strong> {health.model_problem || "is ready."}
         </p>
       </section>
       <section>
         <h2>Engines</h2>
         {health.engine_problem && (
           <p>
-            🔴 {health.engine_problem} The engines run in its containers.{" "}
-            <a href="https://docs.docker.com/get-docker/">Get Docker</a>
+            <span aria-hidden="true">🔴</span> {health.engine_problem} The engines run in its
+            containers. <a href="https://docs.docker.com/get-docker/">Get Docker</a>
           </p>
         )}
         <table className="engines">
@@ -29,7 +34,10 @@ export function Setup() {
             {health.engines.map(({ name, title, strengths, homepage, ready }) => (
               <tr key={name}>
                 <td>
-                  {ready ? "🟢" : "⚪"} <a href={homepage}>{title}</a>
+                  <span role="img" aria-label={ready ? "Ready" : "Missing"}>
+                    {ready ? "🟢" : "⚪"}
+                  </span>{" "}
+                  <a href={homepage}>{title}</a>
                 </td>
                 <td>{strengths}</td>
               </tr>
@@ -52,10 +60,10 @@ export function Setup() {
       <section>
         <h2>Coding agents</h2>
         <p>
-          Connect Claude Code or Codex. Other agents can run <code>theophrastus mcp</code>.
+          Connect Claude Code or Codex. Other agents can run <code>{mcp}</code>.
         </p>
-        <Command text="claude mcp add theophrastus -- theophrastus mcp" />
-        <Command text="codex mcp add theophrastus -- theophrastus mcp" />
+        <Command text={`claude mcp add theophrastus -- ${mcp}`} />
+        <Command text={`codex mcp add theophrastus -- ${mcp}`} />
       </section>
       <p className="muted">
         Theophrastus {health.version} · <a href="/licences.txt">Licences</a>

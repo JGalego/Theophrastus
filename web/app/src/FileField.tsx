@@ -1,5 +1,6 @@
 import { FileText, FolderOpen, X } from "lucide-react";
-import { type DragEvent, useRef, useState } from "react";
+import { type ChangeEvent, type DragEvent, useRef, useState } from "react";
+import { useAction } from "./api";
 import { chosen, dropped, type Files, summarise } from "./files";
 
 interface Props {
@@ -16,11 +17,21 @@ export function FileField({ label, hint, files, onChange, folders = false }: Pro
   const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
+  const { problem, act } = useAction();
 
-  async function drop(event: DragEvent) {
+  function drop(event: DragEvent) {
     event.preventDefault();
     setOver(false);
-    onChange(await dropped(event.dataTransfer));
+    act(async () => {
+      const files = await dropped(event.dataTransfer);
+      if (files.size > 0) onChange(files);
+    });
+  }
+
+  function choose({ target }: ChangeEvent<HTMLInputElement>) {
+    onChange(chosen(target.files));
+    // Otherwise choosing the same files again would not count as a change.
+    target.value = "";
   }
 
   return (
@@ -49,6 +60,7 @@ export function FileField({ label, hint, files, onChange, folders = false }: Pro
       ) : (
         <p className="muted">{hint}</p>
       )}
+      {problem && <p role="alert">{problem}</p>}
       <div className="actions">
         <button type="button" className="plain" onClick={() => file.current?.click()}>
           <FileText />
@@ -67,7 +79,7 @@ export function FileField({ label, hint, files, onChange, folders = false }: Pro
         aria-label={`${label}: files`}
         multiple
         hidden
-        onChange={(event) => onChange(chosen(event.target.files))}
+        onChange={choose}
       />
       {folders && (
         <input
@@ -76,7 +88,7 @@ export function FileField({ label, hint, files, onChange, folders = false }: Pro
           aria-label={`${label}: folder`}
           webkitdirectory=""
           hidden
-          onChange={(event) => onChange(chosen(event.target.files))}
+          onChange={choose}
         />
       )}
     </fieldset>
