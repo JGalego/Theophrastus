@@ -4,7 +4,7 @@ Theophrastus checks C with [CBMC](https://www.cprover.org/cbmc/) and C++ with [E
 
 ## Under the hood
 
-Your source file is compiled unchanged, together with a harness. The harness declares inputs that stand for every possible value, states what callers guarantee, calls the function and checks the result. The engine then looks for inputs that break a check.
+Your source file is compiled unchanged, together with a harness. The harness declares inputs that stand for every possible value, states what callers guarantee, calls the function and checks the result. The engine then looks for inputs that break a check. Theophrastus reads the harness first and reports whatever keeps an input from reaching the function with every value, such as a constant, a condition around the call or a loop.
 
 These are examined without being asked:
 
@@ -32,8 +32,8 @@ Try the bug behind Heartbleed in the [playground](https://theophrastus.fun/playg
 
 ## Limits
 
-- **Loops.** CBMC explores up to 256 iterations. If a loop can run longer, the verdict is at most a bounded pass. ESBMC can prove some loops by induction.
-- **Arrays and lengths.** An array has a fixed size in the harness. The report lists that size as a bound.
+- **Loops and recursion.** CBMC explores up to 256 iterations or nested calls. If the code can go further, the verdict is at most a bounded pass. ESBMC can prove some loops by induction.
+- **Arrays and lengths.** An array of a fixed size in the harness is a bound, which the report lists. A buffer whose length is an input covers every length.
 - **Threads.** ESBMC limits how often threads switch, so a pass is always bounded.
 - **Platform.** The engines assume 64-bit Linux with a 32-bit `int`.
 - **Missing code.** A function whose source is missing is replaced by a stub, which the report lists.

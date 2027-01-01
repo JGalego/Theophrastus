@@ -4,7 +4,7 @@ Theophrastus checks Verilog with [SymbiYosys](https://symbiyosys.readthedocs.io)
 
 ## Under the hood
 
-The specification is inserted at the end of your module, so it can read every signal. It cannot drive any of them. The solvers then try to prove that no reachable state violates it, for traces of any length. If one exists, you get the waveform, and Theophrastus simulates the design with [Icarus Verilog](https://steveicarus.github.io/iverilog/) to confirm it.
+The specification is inserted at the end of your module, so it can read every signal. It cannot drive any of them. Macros, directives and `restrict` are rejected in it, so that every assumption reaches the report. The solvers then try to prove that no reachable state violates it, for traces of any length. If one exists, you get the waveform, and Theophrastus simulates the design with [Icarus Verilog](https://steveicarus.github.io/iverilog/) to confirm it.
 
 ## Example
 
@@ -40,3 +40,4 @@ Try it in the [playground](https://theophrastus.fun/playground/#fifo-counter), w
 - **Assertions.** Only immediate assertions are supported. The open-source front end does not read sequences such as `a |-> ##1 b`.
 - **Liveness.** "Eventually" cannot be proved. Ask for a number of cycles instead.
 - **Timing.** Delays and analogue behaviour are out of reach.
+- **File names.** A path with a space or another character that Yosys gives a meaning to is unsupported. Rename the file.
