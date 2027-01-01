@@ -44,7 +44,7 @@ export interface Doc {
   html: string;
 }
 
-export interface Section {
+interface Section {
   title: string;
   docs: Doc[];
 }
@@ -120,7 +120,7 @@ function address(name: string): string {
 
 /** Replaces links between pages by the full address of the Markdown they lead to. */
 export function standalone(markdown: string, site: URL | undefined): string {
-  return markdown.replace(new RegExp(`\\]\\(${LINK.source}\\)`, "g"), (_, page) => {
-    return `](${new URL(url(`docs/${page}.md`), site)})`;
+  return markdown.replace(new RegExp(`\\]\\(${LINK.source}\\)`, "g"), (_, page, anchor = "") => {
+    return `](${new URL(url(`docs/${page}.md`), site)}${anchor})`;
   });
 }

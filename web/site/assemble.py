@@ -99,10 +99,13 @@ def compiled(name: str, sdist: Path) -> Path:
         version = json.loads((PYODIDE / "package.json").read_text())["version"]
         run("pyodide", "xbuildenv", "install", version)
         run("pyodide", "xbuildenv", "install-emscripten")
-        with tempfile.TemporaryDirectory() as folder, tarfile.open(sdist) as archive:
+        # A build that is interrupted leaves nothing behind that looks like its result.
+        with tempfile.TemporaryDirectory(dir=CACHE) as folder, tarfile.open(sdist) as archive:
             archive.extractall(folder, filter="data")
             [source] = Path(folder).iterdir()
-            run("pyodide", "build", source, "--outdir", output)
+            built = Path(folder) / "built"
+            run("pyodide", "build", source, "--outdir", built)
+            built.rename(output)
     return next(output.glob("*.whl"))
 
 

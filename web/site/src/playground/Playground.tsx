@@ -15,7 +15,7 @@ import type { Scene } from "../../../shared/Trace";
 import type { Evidence, Run } from "../../../shared/types";
 import { url } from "../links";
 import { Download } from "./Download";
-import { engine, stopEngine } from "./engine";
+import { ask, stopEngine } from "./engine";
 import { EXAMPLES, type Example, slug } from "./examples";
 import { isolate, resume } from "./isolation";
 import { type Entry, Journal, record } from "./Journal";
@@ -26,6 +26,8 @@ import { Picker } from "./Picker";
 import { RunView } from "./RunView";
 
 const MODULE = /^\s*module\s+(\w+)/gm;
+/** A function has parameters and then a body. */
+const FUNCTION = /\).*\{/s;
 
 /** The address of the page names the example, so that a link can open it. */
 export function Playground() {
@@ -49,6 +51,8 @@ export function Playground() {
     </>
   );
 }
+
+type Recording = NonNullable<Example["recorded"]>;
 
 interface Props {
   example: Example;
@@ -82,6 +86,10 @@ function Challenge({ example, model, onChooseModel }: Props) {
       : undefined;
   const module = modules?.includes(chosen) ? chosen : modules?.[0];
   const violation = stale ? undefined : evidence?.counterexample?.location;
+  const original = example.source.trim();
+  const offered = correction ?? sabotage;
+  /** The code after the correction or the sabotage that the example offers. */
+  const altered = offered ? original.replace(...offered) : original;
 
   useEffect(() => {
     const written = resume(example.name);
@@ -137,20 +145,24 @@ function Challenge({ example, model, onChooseModel }: Props) {
 
   /** Starts loading what a check needs, which reports the problem if there is one. */
   function prepare() {
-    if (!recorded) {
-      engine()
-        .ready(file)
-        .catch(() => {});
-    }
+    if (!recorded) ask((engine) => engine.ready(file)).catch(() => {});
   }
 
   const check = (code: string) =>
     perform("Loading the engine", async (signal) => {
-      await engine().ready(file);
+      await ask((engine) => engine.ready(file));
       if (!signal.aborted) setStatus("Checking");
-      const result = await engine().check(file, code, module, specification);
+      const result = await ask((engine) => engine.check(file, code, module, specification));
       if (!signal.aborted) setEvidence(result);
     });
+
+  /** Shows what Kani said about `code`, which is only known of the code that was recorded. */
+  function replay({ violated, proven }: Recording, code: string) {
+    clear();
+    if (code === original) setEvidence(violated);
+    else if (code === altered) setEvidence(proven);
+    else setProblem("Rust is not checked in the browser.");
+  }
 
   const investigate = (model: LocalModel) =>
     perform("Loading the model", async (signal) => {
@@ -170,18 +182,24 @@ function Challenge({ example, model, onChooseModel }: Props) {
         setDraft("");
         setRun(update);
       };
-      await engine().investigate(file, source, objective, proxy(chat), proxy(report));
+      await ask((engine) =>
+        engine.investigate(file, source, objective, model.name, proxy(chat), proxy(report)),
+      );
     });
 
   function change([from, to]: [string, string]) {
     const changed = source.replace(from, to);
     setSource(changed);
-    if (recorded) setEvidence(recorded.proven);
+    if (recorded) replay(recorded, changed);
     else check(changed);
   }
 
   const untouched = specification === example.specification.trim() && module === example.module;
   const passed = evidence?.verdict === "proven" || evidence?.verdict === "bounded_pass";
+  /** The pictures tell the story of the example, which is not that of any other code. */
+  const told = untouched && !stale && [original, altered].includes(source);
+  /** Without a module or a function, there is nothing to investigate. */
+  const empty = modules ? modules.length === 0 : byModel && !FUNCTION.test(source);
 
   return (
     <form
@@ -191,7 +209,7 @@ function Challenge({ example, model, onChooseModel }: Props) {
         event.preventDefault();
         if (status) stop();
         else if (byModel) model && investigate(model);
-        else if (recorded) setEvidence(recorded.violated);
+        else if (recorded) replay(recorded, source);
         else check(source);
       }}
     >
@@ -219,13 +237,19 @@ function Challenge({ example, model, onChooseModel }: Props) {
               <fieldset className="title">
                 <legend className="hidden">How to say what must hold</legend>
                 <label>
-                  <input type="radio" checked={!byModel} onChange={() => setByModel(false)} />
+                  <input
+                    type="radio"
+                    name="mode"
+                    checked={!byModel}
+                    onChange={() => setByModel(false)}
+                  />
                   <FileCheck />
                   Specification
                 </label>
                 <label>
                   <input
                     type="radio"
+                    name="mode"
                     checked={byModel}
                     onChange={() => {
                       setByModel(true);
@@ -256,7 +280,7 @@ function Challenge({ example, model, onChooseModel }: Props) {
           </div>
           {byModel && !status && <ModelPicker chosen={model} onChoose={onChooseModel} />}
           <div className="actions">
-            <button type="submit" disabled={modules?.length === 0 || (byModel && !model)}>
+            <button type="submit" disabled={!status && (empty || (byModel && !model))}>
               {status ? <Square /> : byModel ? <Search /> : <ShieldCheck />}
               {status ? "Stop" : byModel ? "Investigate" : "Check"}
             </button>
@@ -264,7 +288,7 @@ function Challenge({ example, model, onChooseModel }: Props) {
               <select
                 aria-label="Module"
                 value={module}
-                onChange={(event) => setChosen(event.target.value)}
+                onChange={(event) => edit(setChosen)(event.target.value)}
               >
                 {modules.map((name) => (
                   <option key={name}>{name}</option>
@@ -319,7 +343,7 @@ function Challenge({ example, model, onChooseModel }: Props) {
                 )}
                 <EvidenceView
                   evidence={evidence}
-                  scene={module === example.module ? scene && afterReset(scene) : undefined}
+                  scene={told && scene ? afterReset(scene) : undefined}
                 />
               </>
             )}

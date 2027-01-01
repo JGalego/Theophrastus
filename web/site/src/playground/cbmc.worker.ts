@@ -19,9 +19,9 @@ interface Options {
 
 const FOLDER = new URL(url("cbmc/"), self.location.origin).href;
 
-const compiled = WebAssembly.compileStreaming(fetch(`${FOLDER}cbmc.wasm`));
+const compiled = WebAssembly.compileStreaming(fetch(`${FOLDER}cbmc.wasm?${import.meta.env.BUILD}`));
 const script: Promise<{ default: (options: Options) => Promise<Instance> }> = import(
-  /* @vite-ignore */ `${FOLDER}cbmc.mjs`
+  /* @vite-ignore */ `${FOLDER}cbmc.mjs?${import.meta.env.BUILD}`
 );
 
 async function call(command: string[], files: Files) {
@@ -42,9 +42,9 @@ async function call(command: string[], files: Files) {
   for (const [path, content] of Object.entries(files)) instance.FS.writeFile(path, content);
   try {
     return { status: instance.callMain(command), stdout, stderr };
-  } catch {
-    // CBMC has explained on the error output why it gave up.
-    return { status: 1, stdout: "", stderr };
+  } catch (error) {
+    // CBMC crashed or ran out of memory, and the browser says which.
+    return { status: 1, stdout: "", stderr: `${stderr}${error}\n` };
   }
 }
 

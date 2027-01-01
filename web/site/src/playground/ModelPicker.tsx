@@ -65,11 +65,14 @@ function describe(model: LocalModel, machine: Machine): string {
   return obstacle(model, machine) || (isDownloaded(model, machine) ? "Downloaded" : size);
 }
 
-/** Prefers what is downloaded already, and otherwise a size that most machines can run. */
+/**
+ * Prefers what is downloaded already, and otherwise a size that most machines can run, or the
+ * smallest if the browser does not tell the memory.
+ */
 function suggest(machine: Machine): LocalModel | undefined {
   const fitting = MODELS.filter((model) => fits(model, machine));
   return (
     fitting.findLast((model) => isDownloaded(model, machine)) ??
-    fitting.findLast(({ memory }) => memory <= 8)
+    (machine.memory ? fitting.findLast(({ memory }) => memory <= 8) : fitting[0])
   );
 }

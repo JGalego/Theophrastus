@@ -4,9 +4,9 @@ import { expose, type Remote, wrap } from "comlink";
 import { loadPyodide } from "pyodide";
 import type { Evidence, Run } from "../../../shared/types";
 import { url } from "../links";
-import type { Program } from "./program";
+import { failure, type Program } from "./program";
 
-export type Chat = (request: string) => Promise<string>;
+type Chat = (request: string) => Promise<string>;
 
 const PYTHON = new URL(url("python/"), self.location.origin).href;
 const START = {
@@ -31,7 +31,7 @@ function open(name: Name): Running {
   if (found) return found;
   const worker = START[name]();
   const program = wrap<Program>(worker);
-  const opened = { worker, program, version: program.version() };
+  const opened = { worker, program, version: Promise.race([program.version(), failure(worker)]) };
   running.set(name, opened);
   return opened;
 }
@@ -49,10 +49,16 @@ async function run(name: Name, script: string, files: string, seconds: number): 
 
 const versionOf = (name: Name) => open(name).version;
 
+async function download(address: string): Promise<ArrayBuffer> {
+  const reply = await fetch(address);
+  if (!reply.ok) throw new Error("The engine did not arrive. Load the page again.");
+  return reply.arrayBuffer();
+}
+
 async function load() {
   const [python, packages] = await Promise.all([
     loadPyodide({ indexURL: PYTHON }),
-    fetch(`${PYTHON}packages.zip`).then((reply) => reply.arrayBuffer()),
+    download(`${PYTHON}packages.zip?${import.meta.env.BUILD}`),
   ]);
   const [folder] = python.runPython("import site; site.getsitepackages()").toJs();
   python.unpackArchive(packages, "zip", { extractDir: folder });
@@ -78,12 +84,12 @@ const engine = {
     file: string,
     source: string,
     objective: string,
+    model: string,
     chat: Chat,
     report: (message: string, run: Run) => void,
   ): Promise<void> {
-    await (await page).investigate(file, source, objective, chat, (message: string, run: string) =>
-      report(message, JSON.parse(run)),
-    );
+    const tell = (message: string, run: string) => report(message, JSON.parse(run));
+    await (await page).investigate(file, source, objective, model, chat, tell);
   },
 };
 

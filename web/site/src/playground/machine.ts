@@ -13,16 +13,17 @@ export interface Machine {
   downloaded: string[];
 }
 
+/** Takes what a browser does not tell for missing, because browsers differ in what they tell. */
 export async function inspect(): Promise<Machine> {
-  const { downloaded } = await import("./llama");
-  const [{ quota = 0, usage = 0 }, card, models] = await Promise.all([
-    navigator.storage.estimate(),
-    navigator.gpu?.requestAdapter(),
-    downloaded().catch(() => []),
+  const [estimate, card, models] = await Promise.all([
+    navigator.storage?.estimate().catch(() => undefined),
+    navigator.gpu?.requestAdapter().catch(() => null),
+    import("./llama").then(({ downloaded }) => downloaded()).catch(() => []),
   ]);
+  const { quota = 0, usage = 0 } = estimate ?? {};
   return {
     memory: (navigator as { deviceMemory?: number }).deviceMemory,
-    graphics: Boolean(card && !card.info.isFallbackAdapter && "Suspending" in WebAssembly),
+    graphics: Boolean(card && !card.info?.isFallbackAdapter && "Suspending" in WebAssembly),
     storage: quota - usage,
     downloaded: models,
   };

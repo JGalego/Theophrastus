@@ -56,6 +56,8 @@ const join = (...pictures: (string | false)[]) => pictures.filter(Boolean).join(
 const amount = (number: number, unit = "") =>
   Number.isNaN(number) ? NOTHING : `${number.toLocaleString("en")}${unit}`;
 const parse = (value = "") => Number.parseInt(value, 10);
+/** Shows what C says about a year, which is `TRUE` if it is a leap year. */
+const days = (leap?: string) => (leap ? `${leap === "TRUE" ? 366 : 365} days` : NOTHING);
 
 export const EXAMPLES: [Example, ...Example[]] = [
   {
@@ -89,14 +91,11 @@ export const EXAMPLES: [Example, ...Example[]] = [
     violated: "Excel makes the same mistake about 1900.",
     proven: "It looks wrong, yet it holds for every year. Can you break it?",
     sabotage: [" && (year % 25 != 0 || (year & 15) == 0)", ""],
-    scene: ({ year }) => {
-      const leap = new Date(Date.UTC(parse(year), 1, 29)).getUTCDate() === 29;
-      return [
-        ["Year", year ?? NOTHING],
-        ["Calendar", leap ? "366 days" : "365 days"],
-        ["Fast version", leap ? "365 days" : "366 days"],
-      ];
-    },
+    scene: ({ year, calendar, fast }) => [
+      ["Year", year ?? NOTHING],
+      ["Calendar", days(calendar)],
+      ["Fast version", days(fast)],
+    ],
   },
   {
     name: "Sorting",
@@ -165,7 +164,6 @@ export const EXAMPLES: [Example, ...Example[]] = [
     scene: ({ shares, price }) => [
       ["Shares", shares ?? NOTHING],
       ["Price of 100", amount(parse(price), " cent")],
-      ["You pay", "0 cents 🎉"],
     ],
   },
   {

@@ -13,7 +13,7 @@ const yosys: Program = {
     const append = (bytes: Uint8Array | null) => {
       if (bytes) stdout += decoder.decode(bytes, { stream: true });
     };
-    const options = { stdout: append, stderr: append, fetchProgress: () => {} };
+    const options = { stdout: append, stderr: append };
     const written = await Promise.resolve(
       runYosys(["-s", "script.ys"], { ...files, "script.ys": script }, options),
     ).catch((error) => {

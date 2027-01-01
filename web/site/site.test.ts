@@ -1,5 +1,7 @@
 /** Uses the built site like a visitor does. Every check in the playground runs the real engine. */
 
+import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { expect, type Page, test } from "@playwright/test";
 
 const check = (page: Page) => page.getByRole("button", { name: "Check" }).click();
@@ -211,7 +213,10 @@ test("finds the way across the river", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("playground/#river-crossing");
   await check(page);
-  await expect(page.getByText("🧑‍🌾 🐺 🐐 🥬")).toBeVisible();
+  // Without motion, the trace opens on its last cycle. The first one has everybody on this bank.
+  const bank = (name: string) => page.locator(".picture div", { hasText: name }).locator("dd");
+  await expect(bank("Far bank")).toHaveText("🧑‍🌾 🐺 🐐 🥬");
+  await expect(bank("This bank")).toHaveText("–");
 });
 
 test("says that the result for Rust is a recording", async ({ page }) => {
@@ -219,6 +224,16 @@ test("says that the result for Rust is a recording", async ({ page }) => {
   await expect(page.getByText("Kani does not run in a browser")).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByLabel("Code")).toHaveAttribute("contenteditable", "false");
+});
+
+test("replays the recording that belongs to the code", async ({ page }) => {
+  await page.goto("playground/#order-book");
+  await check(page);
+  await page.getByRole("button", { name: "Show me" }).click();
+  await expect(page.getByLabel("Code")).toContainText("div_ceil");
+  await check(page);
+  await expect(page.getByText("🟢 PROVEN")).toBeVisible();
+  await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeHidden();
 });
 
 test("knows the standard library of C", async ({ page }) => {
@@ -256,6 +271,37 @@ test("keeps what the visitor wrote when a model needs the page again", async ({ 
   await page.waitForFunction(() => crossOriginIsolated);
   await expect(page.getByLabel("Objective")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Code" })).toContainText("// My counter");
+});
+
+test("isolates the playground and no other page", async ({ page }) => {
+  await page.goto("playground/");
+  await page.getByRole("radio", { name: "Plain English" }).check();
+  await page.waitForFunction(() => crossOriginIsolated);
+  await page.goto("docs/");
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+});
+
+test("passes a redirect of the playground on as it is", async () => {
+  const worker = await readFile(`${import.meta.dirname}/public/isolation.js`, "utf8");
+  const listeners: Record<string, (event: unknown) => void> = {};
+  // A redirect has no status. This is the only response like that which a script can make.
+  const redirect = Response.error();
+  runInNewContext(worker, {
+    URL,
+    Headers,
+    Response,
+    location: new URL("https://example.org/Theophrastus/isolation.js"),
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      listeners[type] = listener;
+    },
+    fetch: async () => redirect,
+  });
+  const answers: Promise<Response>[] = [];
+  listeners.fetch?.({
+    request: { url: "https://example.org/Theophrastus/playground/", mode: "navigate" },
+    respondWith: (answer: Promise<Response>) => answers.push(answer),
+  });
+  expect(await answers[0]).toBe(redirect);
 });
 
 test("offers only the models that fit the machine", async ({ page }) => {
@@ -362,12 +408,17 @@ test("rejects a specification that checks nothing", async ({ page }) => {
   await replace(page, "Specification", "assert (level <= 8);", "assume (write);");
   await check(page);
   await expect(page.getByText("🟣 ERROR")).toBeVisible();
+  await expect(page.getByText("A specification needs at least one")).toBeVisible();
 });
 
 test("can be stopped", async ({ page }) => {
   await page.goto("playground/");
   await check(page);
   await page.getByRole("button", { name: "Stop" }).click();
+  // A check that went on would also end in time for a patient test.
+  await expect(page.getByRole("button", { name: "Check" })).toBeVisible({ timeout: 1000 });
+  await expect(page.getByRole("status")).toBeEmpty();
+  await expect(page.locator(".evidence")).toHaveCount(0);
   await check(page);
   await expect(page.getByText("🔴 COUNTEREXAMPLE")).toBeVisible();
 });

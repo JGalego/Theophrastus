@@ -398,8 +398,16 @@ button.portrait svg {
   min-height: 40rem;
 }
 
+/* Hidden until the scripts show the example in the address. If none arrive, this one will do. */
 .linked .playground astro-island[ssr] {
   visibility: hidden;
+  animation: uncover 0s 5s forwards;
+}
+
+@keyframes uncover {
+  to {
+    visibility: visible;
+  }
 }
 
 .question {

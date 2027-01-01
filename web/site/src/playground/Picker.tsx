@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type KeyboardEvent, useRef } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import { EXAMPLES, type Example, slug } from "./examples";
 import { LanguageIcon, NAMES } from "./language";
 
@@ -10,6 +10,15 @@ export function Picker({ chosen }: { chosen: Example }) {
   function close() {
     if (menu.current) menu.current.open = false;
   }
+
+  // Safari does not focus what is clicked, so the menu would not notice a click elsewhere.
+  useEffect(() => {
+    const closeOutside = ({ target }: PointerEvent) => {
+      if (menu.current && !menu.current.contains(target as Node)) menu.current.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
 
   function closeOnEscape({ key }: KeyboardEvent) {
     if (key !== "Escape") return;

@@ -7,3 +7,10 @@ export interface Program {
 }
 
 export type Files = Record<string, string>;
+
+/** Rejects when a worker fails, for example because the site has changed since the page loaded. */
+export function failure(worker: Worker): Promise<never> {
+  return new Promise((_, reject) => {
+    worker.onerror = () => reject(new Error("The engine failed. Load the page again."));
+  });
+}

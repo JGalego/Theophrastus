@@ -16,21 +16,11 @@ export function RunView({ run }: { run: Run }) {
           <PropertyView property={property} />
         </article>
       ))}
-      {run.questions.length > 0 && (
-        <>
-          <h3>Assumed for now</h3>
-          <ul>
-            {run.questions.map(({ question, assumption }) => (
-              <li key={question}>
-                <Prose text={question} />{" "}
-                <span className="muted">
-                  <Prose text={assumption} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {run.exclusions.map(({ subject, reason }) => (
+        <p key={subject}>
+          <strong>{subject}</strong> <Prose text={reason} />
+        </p>
+      ))}
     </>
   );
 }

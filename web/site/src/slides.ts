@@ -9,9 +9,13 @@ let current = 0;
 function show(index: number) {
   current = index;
   dots.forEach((dot, position) => {
-    dot.toggleAttribute("aria-current", position === index);
+    if (position === index) dot.setAttribute("aria-current", "true");
+    else dot.removeAttribute("aria-current");
   });
+  const focused = arrows.find((arrow) => arrow === document.activeElement);
   for (const arrow of arrows) arrow.disabled = !sections[index + Number(arrow.dataset.step)];
+  // A disabled button loses the focus, so the other arrow takes it.
+  if (focused?.disabled) arrows.find((arrow) => !arrow.disabled)?.focus();
 }
 
 function move(step: number) {
@@ -36,9 +40,10 @@ for (const arrow of arrows) {
 
 document.addEventListener("keydown", (event) => {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  // With a modifier, the arrow keys belong to the browser. In a tab, they choose another one.
+  // With a modifier, the arrow keys belong to the browser. In a tab, they choose another one, and
+  // in a command that is too long for its box, they scroll.
   if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.target instanceof HTMLInputElement) return;
+  if (event.target instanceof Element && event.target.closest("input, code")) return;
   event.preventDefault();
   move(step);
 });
@@ -46,9 +51,10 @@ document.addEventListener("keydown", (event) => {
 let turned = 0;
 main.addEventListener(
   "wheel",
-  ({ deltaX, deltaY, timeStamp }) => {
+  ({ ctrlKey, deltaX, deltaY, timeStamp }) => {
     const { scrollHeight, clientHeight } = sections[current] as HTMLElement;
-    if (Math.abs(deltaX) >= Math.abs(deltaY) || scrollHeight > clientHeight) return;
+    // With Ctrl, which a pinch on a trackpad also sends, the wheel zooms.
+    if (ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY) || scrollHeight > clientHeight) return;
     // A single gesture sends many events.
     if (timeStamp - turned > 200) move(Math.sign(deltaY));
     turned = timeStamp;

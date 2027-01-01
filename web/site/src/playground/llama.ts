@@ -10,6 +10,8 @@ const LONGEST_ANSWER = 800;
 const BATCH = 128;
 
 let current: { model: LocalModel; runtime: Wllama } | undefined;
+/** Settles when no model is being loaded any more. */
+let loading: Promise<unknown> = Promise.resolve();
 
 /** How many bytes of a model have arrived or how many tokens of a prompt have been read. */
 export interface Progress {
@@ -25,6 +27,26 @@ export async function downloaded(): Promise<string[]> {
     .map(({ metadata }) => metadata.originalURL);
 }
 
+async function load(
+  model: LocalModel,
+  signal: AbortSignal,
+  onProgress: (progress: Progress) => void,
+): Promise<Wllama> {
+  signal.throwIfAborted();
+  if (current?.model === model) return current.runtime;
+  await current?.runtime.exit();
+  current = undefined;
+  const runtime = new Wllama({ default: wasm }, { suppressNativeLog: true });
+  await runtime.loadModelFromHF(model, {
+    n_ctx: CONTEXT,
+    n_batch: BATCH,
+    signal,
+    progressCallback: onProgress,
+  });
+  current = { model, runtime };
+  return runtime;
+}
+
 /** Loads a model, which the browser downloads once. `onRead` and `onText` follow its work. */
 export async function loadModel(
   model: LocalModel,
@@ -33,19 +55,12 @@ export async function loadModel(
   onRead: (progress: Progress) => void,
   onText: (text: string) => void,
 ): Promise<(request: string) => Promise<string>> {
-  if (current?.model !== model) {
-    await current?.runtime.exit();
-    current = undefined;
-    const runtime = new Wllama({ default: wasm }, { suppressNativeLog: true });
-    await runtime.loadModelFromHF(model, {
-      n_ctx: CONTEXT,
-      n_batch: BATCH,
-      signal,
-      progressCallback: onProgress,
-    });
-    current = { model, runtime };
-  }
-  const { runtime } = current;
+  // The signal only stops a download. A model that has arrived loads to the end, and the next
+  // request waits for it, so that no model is ever in memory twice.
+  const loaded = loading.then(() => load(model, signal, onProgress));
+  loading = loaded.catch(() => {});
+  const runtime = await loaded;
+  signal.throwIfAborted();
   return async (request) => {
     let content = "";
     let finish_reason: string | null | undefined;

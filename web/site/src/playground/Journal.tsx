@@ -18,20 +18,22 @@ import { LABELS } from "../../../shared/VerdictLabel";
 import type { Progress } from "./llama";
 
 /** The first word of a message tells what the investigation does. */
-const ICONS: Record<string, LucideIcon> = {
-  Found: Telescope,
-  Selecting: ListFilter,
-  Planning: ListChecks,
-  Planned: ListChecks,
-  Choosing: ListFilter,
-  Writing: PenLine,
-  Reviewing: Glasses,
-  Explaining: Lightbulb,
-  Running: Cog,
-  Checking: Cog,
-  Switching: Shuffle,
-  Looking: Search,
-};
+const ICONS = new Map<string, LucideIcon>(
+  Object.entries({
+    Found: Telescope,
+    Selecting: ListFilter,
+    Planning: ListChecks,
+    Planned: ListChecks,
+    Choosing: ListFilter,
+    Writing: PenLine,
+    Reviewing: Glasses,
+    Explaining: Lightbulb,
+    Running: Cog,
+    Checking: Cog,
+    Switching: Shuffle,
+    Looking: Search,
+  }),
+);
 const CODE = /^\s*```\w*\n([^`]*)/;
 
 export interface Entry {
@@ -61,7 +63,7 @@ export function Journal({ entries, reading, draft, language }: Props) {
   return (
     <ol className="journal" aria-label="Journal">
       {entries.map(({ id, message, verdict }) => {
-        const Icon = ICONS[message.split(" ", 1)[0] as string] ?? MessageSquareText;
+        const Icon = ICONS.get(message.split(" ", 1)[0] as string) ?? MessageSquareText;
         return (
           <li key={id}>
             {verdict ? <span>{LABELS[verdict].split(" ", 1)}</span> : <Icon />}
