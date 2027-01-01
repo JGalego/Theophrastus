@@ -5,14 +5,18 @@ Nothing is ever extracted to the host filesystem.
 
 import hashlib
 import io
+import itertools
 import re
 import tarfile
 import tomllib
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import PurePosixPath
+from typing import IO
 
 import httpx
+
+from theophrastus.domain import readable
 
 MANIFEST = "theophrastus.toml"
 _ARCHIVES = (".tar", ".tar.gz", ".tgz", ".zip")
@@ -28,6 +32,7 @@ _GITHUB = re.compile(
     r"(?:/tree/(?P<ref>[\w./-]+))?/?"
 )
 _TIMEOUT = 60
+_SNIFFED = 8192
 MAX_FILES = 20_000
 MAX_BYTES = 64 * 1024 * 1024
 
@@ -59,17 +64,21 @@ class SourceTree(Mapping[str, str]):
         return len(self._files)
 
 
-def collect(uploads: Iterable[tuple[str, bytes]], *, keep_root: bool = False) -> SourceTree:
-    """Builds a tree from named files, expanding any archives among them.
+def collect(uploads: Iterable[tuple[str, bytes]]) -> SourceTree:
+    """Builds a tree from named files, or from the files of an archive that is submitted alone.
 
-    A folder that contains everything is dropped from the paths unless `keep_root` is set.
-    Credentials, version control data, dependencies and binary files are left out.
+    An archive among other files is one of the project's files, so it stays closed. The folder
+    that wraps everything in an archive is dropped from the paths. Credentials, version control
+    data, dependencies and binary files are left out.
     """
+    rest = iter(uploads)
+    first = list(itertools.islice(rest, 2))
+    archived = len(first) == 1 and first[0][0].endswith(_ARCHIVES)
     files: dict[str, str] = {}
     total = 0
-    for name, data in _expand(uploads):
-        path = _relative(name)
-        if path is None or b"\0" in data[:8192]:
+    for name, data in _unpack(*first[0]) if archived else itertools.chain(first, rest):
+        path = relative(name)
+        if path is None or b"\0" in data[:_SNIFFED]:
             continue
         total += len(data)
         files[path] = data.decode(errors="surrogateescape")
@@ -79,7 +88,7 @@ def collect(uploads: Iterable[tuple[str, bytes]], *, keep_root: bool = False) ->
             )
     if not files:
         raise SourceError("The submission contains no usable files.")
-    if not keep_root:
+    if archived:
         files = _without_common_root(files)
     return SourceTree(_without_specifications(files))
 
@@ -101,22 +110,21 @@ async def fetch_github(url: str, client: httpx.AsyncClient) -> tuple[SourceTree,
                     raise SourceError(f"The repository exceeds {MAX_BYTES // 1024**2} MiB.")
     except httpx.HTTPError as error:
         raise SourceError(f"GitHub did not return {repository}: {error}") from error
-    with _opened(bytes(data)) as archive:
-        root = next(iter(archive)).name.split("/")[0]
+    try:
+        with _opened(bytes(data)) as archive:
+            root = next(iter(archive)).name.split("/")[0]
+    except (tarfile.TarError, EOFError, StopIteration) as error:
+        raise SourceError(
+            f"GitHub returned an archive of {repository} that cannot be read."
+        ) from error
     commit = root.rsplit("-", 1)[-1]
     return collect(
         [("repository.tar.gz", bytes(data))]
     ), f"https://github.com/{repository}@{commit}"
 
 
-def _expand(uploads: Iterable[tuple[str, bytes]]) -> Iterator[tuple[str, bytes]]:
-    for name, data in uploads:
-        if not name.endswith(_ARCHIVES):
-            yield name, data
-        elif name.endswith(".zip"):
-            yield from _unzip(data)
-        else:
-            yield from _untar(data)
+def _unpack(name: str, data: bytes) -> Iterator[tuple[str, bytes]]:
+    return _unzip(data) if name.endswith(".zip") else _untar(data)
 
 
 def _unzip(data: bytes) -> Iterator[tuple[str, bytes]]:
@@ -124,9 +132,11 @@ def _unzip(data: bytes) -> Iterator[tuple[str, bytes]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             for entry in archive.infolist():
-                if not entry.is_dir():
-                    with archive.open(entry) as stream:
-                        content = stream.read(remaining + 1)
+                if entry.is_dir() or relative(entry.filename) is None:
+                    continue
+                with archive.open(entry) as stream:
+                    content = _text(stream, remaining)
+                if content is not None:
                     remaining -= len(content)
                     yield entry.filename, content
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError) as error:
@@ -139,21 +149,32 @@ def _untar(data: bytes) -> Iterator[tuple[str, bytes]]:
         with _opened(data) as archive:
             for entry in archive:
                 stream = archive.extractfile(entry) if entry.isreg() else None
-                if stream is not None:
-                    content = stream.read(remaining + 1)
+                if stream is None or relative(entry.name) is None:
+                    continue
+                content = _text(stream, remaining)
+                if content is not None:
                     remaining -= len(content)
                     yield entry.name, content
     except (tarfile.TarError, EOFError, OSError) as error:
         raise SourceError("The tar archive cannot be read.") from error
 
 
+def _text(stream: IO[bytes], limit: int) -> bytes | None:
+    """Reads a file up to one byte past the limit, which `collect` then reports. Reads no more
+    than the start of a binary file, so that only what is kept counts towards the limit."""
+    start = stream.read(_SNIFFED)
+    if b"\0" in start:
+        return None
+    return start + stream.read(max(limit + 1 - len(start), 0))
+
+
 def _opened(data: bytes) -> tarfile.TarFile:
     return tarfile.open(fileobj=io.BytesIO(data), mode="r:*")
 
 
-def _relative(name: str) -> str | None:
+def relative(name: str) -> str | None:
     """Normalises a path, rejecting escapes and dropping files that must not be submitted."""
-    path = PurePosixPath(name.replace("\\", "/"))
+    path = PurePosixPath(readable(name).replace("\\", "/"))
     if path.is_absolute() or ".." in path.parts or not path.parts:
         raise SourceError(f"Unsafe path: {name}")
     if _IGNORED.intersection(path.parts[:-1]) or _CREDENTIALS.fullmatch(path.name):

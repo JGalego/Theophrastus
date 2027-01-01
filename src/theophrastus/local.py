@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from theophrastus.sources import SourceError, SourceTree, collect
+from theophrastus.sources import SourceError, SourceTree, collect, relative
 
 
 def read_directory(path: Path) -> SourceTree:
@@ -14,12 +14,13 @@ def read_directory(path: Path) -> SourceTree:
         return collect([(path.name, path.read_bytes())])
     files = _tracked(path) or [file for file in path.rglob("*") if file.is_file()]
     root = path.resolve()
+    names = ((file, file.relative_to(path).as_posix()) for file in files)
     named = (
-        (file.relative_to(path).as_posix(), file.read_bytes())
-        for file in files
-        if file.is_file() and file.resolve().is_relative_to(root)
+        (name, file.read_bytes())
+        for file, name in names
+        if file.is_file() and file.resolve().is_relative_to(root) and relative(name) is not None
     )
-    return collect(named, keep_root=True)
+    return collect(named)
 
 
 def path_within(file: Path, root: Path) -> str:
@@ -32,7 +33,9 @@ def path_within(file: Path, root: Path) -> str:
 
 def _tracked(path: Path) -> list[Path]:
     """Asks Git for tracked and new files. Returns nothing outside a repository."""
-    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    # A repository can name a program for Git to run, and this one may not be the user's own.
+    command = ["git", "-c", "core.fsmonitor=false", "ls-files", "-z"]
+    command += ["--cached", "--others", "--exclude-standard"]
     try:
         listing = subprocess.run(command, cwd=path, capture_output=True, check=True)  # noqa: S603
     except (OSError, subprocess.CalledProcessError):

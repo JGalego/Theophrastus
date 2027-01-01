@@ -34,6 +34,28 @@ def test_expands_archives_and_strips_the_common_root(name: str, pack: type) -> N
     assert dict(collect([(name, pack(FILES))])) == {"README.md": "# A", "src/a.c": "int a;"}
 
 
+def test_keeps_the_paths_of_files_that_were_not_archived() -> None:
+    assert list(collect([("src/a.c", b"int a;"), ("src/b.c", b"int b;")])) == ["src/a.c", "src/b.c"]
+
+
+def test_leaves_an_archive_among_other_files_closed() -> None:
+    fixture = zipped({"src/a.c": b"int other;"})
+    tree = collect([("src/a.c", b"int a;"), ("tests/fixture.zip", fixture)])
+    assert dict(tree) == {"src/a.c": "int a;"}
+
+
+@pytest.mark.parametrize(("name", "pack"), [("a.tar.gz", tarball), ("a.zip", zipped)])
+def test_counts_only_what_it_keeps_towards_the_limit(
+    name: str, pack: type, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("theophrastus.sources.MAX_BYTES", 16)
+    skipped = {"node_modules/big.js": b"x" * 64, "logo.png": b"\0" * 64}
+    tree = collect([(name, pack({**skipped, "src/a.c": b"int a;", "b.c": b"int b;"}))])
+    assert dict(tree) == {"b.c": "int b;", "src/a.c": "int a;"}
+    with pytest.raises(SourceError, match="exceed"):
+        collect([(name, pack({"a.c": b"x" * 12, "b.c": b"int b;"}))])
+
+
 def test_leaves_out_credentials_dependencies_and_binaries() -> None:
     tree = collect(
         [
@@ -90,6 +112,14 @@ async def test_records_the_commit_a_github_download_came_from() -> None:
         tree, origin = await fetch_github("https://github.com/owner/name/tree/main", client)
     assert dict(tree) == {"src/a.c": "int a;"}
     assert origin == "https://github.com/owner/name@abc1234"
+
+
+@pytest.mark.anyio
+async def test_rejects_a_download_that_is_no_archive() -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, content=b"not a tarball"))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(SourceError, match="cannot be read"):
+            await fetch_github("https://github.com/owner/name", client)
 
 
 @pytest.mark.anyio
