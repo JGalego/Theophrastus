@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const URL = "http://localhost:4173/Theophrastus/";
+const URL = "http://localhost:4173/";
 
 export default defineConfig({
   testDir: import.meta.dirname,

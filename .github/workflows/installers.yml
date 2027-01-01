@@ -30,10 +30,10 @@ jobs:
       - if: matrix.os == 'ubuntu-24.04-arm'
         run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install amd64
       - if: runner.os != 'Windows'
-        run: curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
+        run: curl -fsSL https://theophrastus.fun/install.sh | sh
       - if: runner.os == 'Windows'
         shell: powershell
-        run: irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+        run: irm https://theophrastus.fun/install.ps1 | iex
       - run: echo ~/.local/bin >> "$GITHUB_PATH"
       - run: |
           theophrastus --version

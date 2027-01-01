@@ -13,8 +13,7 @@ for (const file of ENGINES) {
 }
 
 export default defineConfig({
-  site: "https://jgalego.github.io",
-  base: "/Theophrastus",
+  site: "https://theophrastus.fun",
   outDir: "../dist/site",
   integrations: [react()],
   markdown: { shikiConfig: { theme: "css-variables" } },

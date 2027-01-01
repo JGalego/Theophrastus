@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv tool install theophrastus --index https://jgalego.github.io/Theophrastus/simple/
+      - run: uv tool install theophrastus --index https://theophrastus.fun/simple/
       - run: theophrastus engines build cbmc
       - run: theophrastus ci --junit results.xml
 ```

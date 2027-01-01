@@ -23,7 +23,7 @@ always @(posedge clk) begin
 end
 ```
 
-Try it in the [playground](https://jgalego.github.io/Theophrastus/playground/#fifo-counter), which runs Yosys in your browser. `theophrastus engines guide sby` explains the notation.
+Try it in the [playground](https://theophrastus.fun/playground/#fifo-counter), which runs Yosys in your browser. `theophrastus engines guide sby` explains the notation.
 
 ## Worth asking for
 

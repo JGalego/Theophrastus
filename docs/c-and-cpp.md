@@ -22,7 +22,7 @@ A function that already calls `__CPROVER_assert`, `__CPROVER_assume` or their co
 theophrastus verify examples/c/moving_average.c "Is the average always between the smallest and the largest reading?"
 ```
 
-Try the bug behind Heartbleed in the [playground](https://jgalego.github.io/Theophrastus/playground/#heartbleed), which runs CBMC in your browser. To write a specification for your own code, run `theophrastus engines guide cbmc` or `theophrastus engines guide esbmc`. The [quick start](https://github.com/JGalego/Theophrastus#quick-start) has a complete one.
+Try the bug behind Heartbleed in the [playground](https://theophrastus.fun/playground/#heartbleed), which runs CBMC in your browser. To write a specification for your own code, run `theophrastus engines guide cbmc` or `theophrastus engines guide esbmc`. The [quick start](https://github.com/JGalego/Theophrastus#quick-start) has a complete one.
 
 ## Worth asking for
 

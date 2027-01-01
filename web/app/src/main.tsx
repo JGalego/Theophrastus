@@ -42,7 +42,7 @@ function App() {
               <span className="label">{title}</span>
             </Link>
           ))}
-          <a href="https://jgalego.github.io/Theophrastus/docs/" aria-label="Docs">
+          <a href="https://theophrastus.fun/docs/" aria-label="Docs">
             <BookOpen />
             <span className="label">Docs</span>
           </a>

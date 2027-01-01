@@ -7,7 +7,7 @@ function Install-Theophrastus {
     # Programs also write to the error stream when nothing is wrong. Their exit codes decide.
     $ErrorActionPreference = "Continue"
     $index = $env:THEOPHRASTUS_INDEX
-    if (-not $index) { $index = "https://jgalego.github.io/Theophrastus/simple/" }
+    if (-not $index) { $index = "https://theophrastus.fun/simple/" }
 
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Write-Host "Installing uv, which manages Python and the program."

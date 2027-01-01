@@ -18,7 +18,7 @@ Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a la
 ![LGTM: not a proof](https://img.shields.io/badge/LGTM-not_a_proof-e05d44)
 ![Beard: organic](https://img.shields.io/badge/beard-organic-2f7a4c)
 
-[Playground](https://jgalego.github.io/Theophrastus/playground/) · [Documentation](https://jgalego.github.io/Theophrastus/docs/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
+[Playground](https://theophrastus.fun/playground/) · [Documentation](https://theophrastus.fun/docs/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts-not-adjectives) · [Coding agents](#use-it-from-your-coding-agent) · [Status](#status)
 
 </div>
 
@@ -41,7 +41,7 @@ Halfway between two valid indices lies a negative one, because the sum overflowe
 
 The same line [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
 
-Want to break something yourself? The [playground](https://jgalego.github.io/Theophrastus/playground/) runs real engines in your browser. Start with [Heartbleed](https://jgalego.github.io/Theophrastus/playground/#heartbleed).
+Want to break something yourself? The [playground](https://theophrastus.fun/playground/) runs real engines in your browser. Start with [Heartbleed](https://theophrastus.fun/playground/#heartbleed).
 
 ## How it works
 
@@ -95,16 +95,16 @@ Theophrastus chooses for you. Each engine is a fixed release, checked against it
 You need [Docker](https://docs.docker.com/get-docker/). On Linux and macOS, this installs Theophrastus and builds CBMC, the engine for C:
 
 ```shell
-curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
+curl -fsSL https://theophrastus.fun/install.sh | sh
 ```
 
 On Windows, use PowerShell:
 
 ```powershell
-irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+irm https://theophrastus.fun/install.ps1 | iex
 ```
 
-[Installation](https://jgalego.github.io/Theophrastus/docs/installation/) explains what the script does and lists other ways, such as Docker Compose.
+[Installation](https://theophrastus.fun/docs/installation/) explains what the script does and lists other ways, such as Docker Compose.
 
 Check a function against a specification you wrote. This needs no model. Save the function above as `middle.c` and this as `middle.spec.c`:
 

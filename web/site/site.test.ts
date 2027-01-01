@@ -126,7 +126,7 @@ test("illustrates the documentation and copies its code", async ({ page, context
 test("has no broken links", async ({ page }) => {
   await page.goto("./");
   const home = page.url();
-  const published = "https://jgalego.github.io/Theophrastus/";
+  const published = "https://theophrastus.fun/";
   const index = await (await page.request.get("llms.txt")).text();
   expect(index).toMatch(/^# Theophrastus\n\n> /);
   const waiting = [home, ...(index.match(/https:[^)]+/g) ?? [])];
@@ -290,7 +290,7 @@ test("passes a redirect of the playground on as it is", async () => {
     URL,
     Headers,
     Response,
-    location: new URL("https://example.org/Theophrastus/isolation.js"),
+    location: new URL("https://example.org/isolation.js"),
     addEventListener: (type: string, listener: (event: unknown) => void) => {
       listeners[type] = listener;
     },
@@ -298,7 +298,7 @@ test("passes a redirect of the playground on as it is", async () => {
   });
   const answers: Promise<Response>[] = [];
   listeners.fetch?.({
-    request: { url: "https://example.org/Theophrastus/playground/", mode: "navigate" },
+    request: { url: "https://example.org/playground/", mode: "navigate" },
     respondWith: (answer: Promise<Response>) => answers.push(answer),
   });
   expect(await answers[0]).toBe(redirect);

@@ -7,13 +7,13 @@ You need [Docker](https://docs.docker.com/get-docker/), which runs the engines. 
 On Linux and macOS:
 
 ```shell
-curl -fsSL https://jgalego.github.io/Theophrastus/install.sh | sh
+curl -fsSL https://theophrastus.fun/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://jgalego.github.io/Theophrastus/install.ps1 | iex
+irm https://theophrastus.fun/install.ps1 | iex
 ```
 
 The script needs no administrator rights. It installs [uv](https://docs.astral.sh/uv/) if it is missing, then Theophrastus, and then builds CBMC if Docker is running. Run it again to update. You can read it first: [install.sh](https://github.com/JGalego/Theophrastus/blob/main/web/site/public/install.sh), [install.ps1](https://github.com/JGalego/Theophrastus/blob/main/web/site/public/install.ps1).
@@ -21,7 +21,7 @@ The script needs no administrator rights. It installs [uv](https://docs.astral.s
 If you already use uv, this is enough:
 
 ```shell
-uv tool install theophrastus --index https://jgalego.github.io/Theophrastus/simple/
+uv tool install theophrastus --index https://theophrastus.fun/simple/
 ```
 
 ## Build the engines

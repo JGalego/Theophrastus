@@ -33,8 +33,8 @@ dependencies = [
 theophrastus = "theophrastus.cli:main"
 
 [project.urls]
-Homepage = "https://jgalego.github.io/Theophrastus/"
-Documentation = "https://jgalego.github.io/Theophrastus/docs/"
+Homepage = "https://theophrastus.fun/"
+Documentation = "https://theophrastus.fun/docs/"
 Repository = "https://github.com/JGalego/Theophrastus"
 Issues = "https://github.com/JGalego/Theophrastus/issues"
 

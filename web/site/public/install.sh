@@ -7,7 +7,7 @@
 set -eu
 
 install() {
-    index=${THEOPHRASTUS_INDEX:-https://jgalego.github.io/Theophrastus/simple/}
+    index=${THEOPHRASTUS_INDEX:-https://theophrastus.fun/simple/}
 
     if ! command -v uv > /dev/null; then
         echo "Installing uv, which manages Python and the program."

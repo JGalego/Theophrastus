@@ -40,6 +40,6 @@ A verdict covers the property as it was specified, under the assumptions listed 
 
 ## Next steps
 
-To see an engine at work without installing anything, open the [playground](https://jgalego.github.io/Theophrastus/playground/).
+To see an engine at work without installing anything, open the [playground](https://theophrastus.fun/playground/).
 
 [Install Theophrastus](installation.md), then read the guide for your language: [C and C++](c-and-cpp.md), [Rust](rust.md), [Verilog](verilog.md) or [Lean](lean.md).
