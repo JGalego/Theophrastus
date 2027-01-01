@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib import import_module
+from pathlib import PurePosixPath
 
 from tree_sitter import Language as Grammar
 from tree_sitter import Node, Parser
@@ -17,7 +18,7 @@ _EXTENSIONS = {
     Language.VERILOG: (".v", ".vh", ".sv", ".svh"),
     Language.LEAN: (".lean",),
 }
-# Imported on first use, because the browser only has the grammar for Verilog.
+# Imported on first use, because the browser has no grammar for Rust.
 _GRAMMARS = {
     Language.C: "tree_sitter_c",
     Language.CPP: "tree_sitter_cpp",
@@ -114,21 +115,42 @@ class CodeMap:
             if target.path in ("", unit.path)
         ]
         exact = [unit for unit in matches if unit.name == target.symbol]
-        candidates = exact or matches
-        return candidates[0] if len(candidates) == 1 or exact else None
+        # Overloads and alternatives under `#if` share a file. Two files are two different units.
+        if len({unit.path for unit in exact}) == 1:
+            return exact[0]
+        return matches[0] if len(matches) == 1 else None
 
     def dependencies(self, unit: Unit) -> list[Unit]:
         """Returns the units reachable from `unit` through calls or instantiations."""
         found: dict[tuple[str, int], Unit] = {}
         pending = [unit]
         while pending:
-            for name in sorted(pending.pop().calls):
-                for callee in self._named.get(_last(name), []):
+            caller = pending.pop()
+            for name in sorted(caller.calls):
+                for callee in _meant(self._named.get(_last(name), []), caller, unit):
                     key = (callee.path, callee.line)
-                    if callee.language is unit.language and key not in found and callee != unit:
+                    if key not in found:
                         found[key] = callee
                         pending.append(callee)
         return list(found.values())
+
+
+def _meant(named: list[Unit], caller: Unit, target: Unit) -> Iterator[Unit]:
+    """Yields the definitions that a call in `caller` can mean, on the way from `target`.
+
+    Of several with one name, the file of the caller wins, then the file of the target, then its
+    folder. Those that are equally near are all meant, because nothing tells them apart.
+    """
+    folder = PurePosixPath(target.path).parent
+    candidates = [unit for unit in named if unit.language is target.language and unit != target]
+    for name in dict.fromkeys(unit.name for unit in candidates):
+        same = [unit for unit in candidates if unit.name == name]
+        preferences = (
+            [unit for unit in same if unit.path == caller.path],
+            [unit for unit in same if unit.path == target.path],
+            [unit for unit in same if PurePosixPath(unit.path).parent == folder],
+        )
+        yield from next(filter(None, preferences), same)
 
 
 def language_of(path: str) -> Language | None:

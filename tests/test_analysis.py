@@ -56,7 +56,16 @@ def test_resolves_targets_by_short_name_unless_ambiguous() -> None:
     code = CodeMap({"a.c": "void f(void) {}", "b.c": "void f(void) {} void g(void) {}"})
     assert code.find(Target(path="", symbol="g")) is not None
     assert code.find(Target(path="a.c", symbol="f")) is not None
+    assert code.find(Target(path="", symbol="f")) is None
     assert code.find(Target(path="", symbol="missing")) is None
+
+
+def test_resolves_an_overloaded_target_in_its_file() -> None:
+    code = CodeMap({"a.cpp": "void f(int) {}\nvoid f(long) {}", "b.cpp": "void f(char) {}"})
+    unit = code.find(Target(path="a.cpp", symbol="f"))
+    assert unit is not None
+    assert unit.line == 1
+    assert code.find(Target(path="", symbol="f")) is None
 
 
 def test_follows_calls_across_files() -> None:
@@ -64,6 +73,45 @@ def test_follows_calls_across_files() -> None:
     unit = code.find(Target(path="a.c", symbol="f"))
     assert unit is not None
     assert [dependency.name for dependency in code.dependencies(unit)] == ["g"]
+
+
+@pytest.mark.parametrize(
+    ("others", "expected"),
+    [
+        ({"mocks/io.c": "int read(void) { return 0; }"}, ["src/io.c"]),
+        ({"src/parser.c": "int read(void) { return 1; }\n"}, ["src/parser.c"]),
+        ({"mocks/io.c": "int read(void) { return 0; }", "src/io.c": ""}, ["mocks/io.c"]),
+        (
+            {
+                "mocks/io.c": "int read(void) { return 0; }",
+                "src/io.c": "",
+                "lib/io.c": "int read(void) { return 2; }",
+            },
+            ["lib/io.c", "mocks/io.c"],
+        ),
+    ],
+)
+def test_means_the_nearest_of_several_definitions(
+    others: dict[str, str], expected: list[str]
+) -> None:
+    files = {"src/io.c": "int port;\nint read(void) { return port; }"} | others
+    files["src/parser.c"] = files.get("src/parser.c", "") + "int parse(void) { return read(); }"
+    code = CodeMap(files)
+    unit = code.find(Target(path="src/parser.c", symbol="parse"))
+    assert unit is not None
+    assert sorted(dependency.path for dependency in code.dependencies(unit)) == expected
+
+
+def test_keeps_methods_of_different_classes_apart() -> None:
+    code = CodeMap(
+        {
+            "a.cpp": "struct A { int size() { return 1; } };\nint f(B &b) { return b.size(); }",
+            "b.cpp": "struct B { int size() { return 2; } };",
+        }
+    )
+    unit = code.find(Target(path="a.cpp", symbol="f"))
+    assert unit is not None
+    assert [dependency.name for dependency in code.dependencies(unit)] == ["A::size", "B::size"]
 
 
 @pytest.mark.parametrize(
