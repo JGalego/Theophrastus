@@ -33,8 +33,8 @@ class Model(ABC):
         self.name = settings.model_name
         self._settings = settings
         self._client = client
-        # Small models can repeat themselves without end.
-        self._limit = settings.model_context // 2
+        # Small models can repeat themselves without end. The prompt needs the rest.
+        self._limit = settings.model_context // 4
 
     async def code(self, prompt: str) -> str:
         """Returns the first fenced block of the answer, or the whole answer if it has none."""
@@ -46,15 +46,18 @@ class Model(ABC):
         """Returns an answer that fits `form`, giving the model one chance to correct itself."""
         schema = form.model_json_schema()
         outline = "\n".join(_outline(schema, schema.get("$defs", {})))
-        messages = [_user(f"{prompt}\n\n# Answer\n\nReply with a JSON object.\n\n{outline}")]
+        request = f"{prompt}\n\n# Answer\n\nReply with a JSON object.\n\n{outline}"
+        messages = [_user(request)]
         problem = ""
         for _ in range(2):
             try:
                 text = _REASONING.sub("", await self._chat(messages, schema)).strip()
-                return form.model_validate_json(text)
+                block = _FENCE.search(text)
+                return form.model_validate_json(block[1] if block else text)
             except UnfinishedError as error:
                 problem = str(error)
-                messages.append(_user("The answer was too long. Answer again in fewer words."))
+                # Chat templates expect the turns to alternate, so the request is asked anew.
+                messages = [_user(f"{request}\n\nAnswer in few words.")]
                 continue
             except ValidationError as error:
                 problem = str(error)
@@ -92,7 +95,10 @@ class Model(ABC):
             raise ModelError(f"The model server at {address} is unreachable. {detail}") from error
         if reply.is_error:
             raise ModelError(f"The model server answered {reply.status_code}. {reply.text[:500]}")
-        result: Json = reply.json()
+        try:
+            result: Json = reply.json()
+        except ValueError as error:
+            raise ModelError(f"The model server at {address} did not answer in JSON.") from error
         return result
 
     @abstractmethod

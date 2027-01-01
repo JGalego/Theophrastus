@@ -12,28 +12,37 @@ _DOCUMENTS = (".adoc", ".md", ".rst", ".txt")
 _INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
 _MAX_LOG = 3000
 _MAX_STEPS = 24
+_MIN_QUOTE = 3
 
 
 class Context:
     """Renders parts of a project as prompt text."""
 
     def __init__(
-        self, tokens: int, sources: Mapping[str, str], documents: Mapping[str, str]
+        self,
+        tokens: int,
+        sources: Mapping[str, str],
+        documents: Mapping[str, str],
+        objective: str = "",
     ) -> None:
-        # Half of the context is left for the instructions and the answer.
+        # The answer gets a quarter of the context, and the instructions, the guide of an engine
+        # and earlier attempts need room as well.
         budget = tokens * _CHARACTERS_PER_TOKEN // 2
         self._source_budget = budget * 2 // 3
         self._document_budget = budget // 3
+        self._index_budget = self._source_budget // 4
+        self._objective = objective
         self.sources = sources
         self.code = CodeMap(sources)
-        self.documents = {**documents, **_project_documents(sources)}
+        # What the user handed in as a document wins over a project file of the same name.
+        self.documents = {**_project_documents(sources), **documents}
 
     def fits(self, units: Iterable[Unit]) -> bool:
         paths = {unit.path for unit in units}
         return sum(len(self.sources[path]) for path in paths) <= self._source_budget
 
     def index(self, units: Iterable[Unit]) -> str:
-        return "\n".join(_entry(unit) for unit in units)[: self._source_budget]
+        return "\n".join(_entry(unit) for unit in units)[: self._index_budget]
 
     def source(self, units: Iterable[Unit]) -> str:
         """Returns whole files as long as they fit, and then only the units themselves."""
@@ -59,11 +68,14 @@ class Context:
         return "\n\n".join(f"## {name}\n\n{t[:share]}" for name, t in self.documents.items())
 
     def locate(self, quote: str) -> str:
-        """Returns the name of the document or file that contains `quote`, ignoring layout."""
+        """Returns the name of the document or file that contains `quote`, ignoring layout.
+
+        A word or two occur almost anywhere, so they do not count as a quote.
+        """
         wanted = _flat(quote)
-        if not wanted:
+        if len(wanted.split()) < _MIN_QUOTE:
             return ""
-        texts = {**self.documents, **self.sources}
+        texts = {"The objective": self._objective, **self.documents, **self.sources}
         return next((name for name, text in texts.items() if wanted in _flat(text)), "")
 
     def _files(self, unit: Unit) -> list[str]:
@@ -81,7 +93,7 @@ def previous_run(run: Run | None) -> str:
     if run is None:
         return ""
     answers = [f"- {q.question} Answer: {q.answer}" for q in run.questions if q.answer]
-    results = [f"- {p.title}: {p.verdict or 'not verified'}" for p in run.properties]
+    results = [f"- {p.title}: {p.verdict}" for p in run.properties if p.verdict]
     return "\n".join(
         [
             "# Previous run\n",

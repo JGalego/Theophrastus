@@ -1,8 +1,11 @@
 """Plans properties, settles them one by one and corrects the defects it finds."""
 
+import asyncio
 import difflib
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from theophrastus.agent import prompts
 from theophrastus.agent.answers import (
@@ -40,14 +43,17 @@ from theophrastus.domain import (
     Run,
     Target,
     Verdict,
+    readable,
 )
 from theophrastus.engines.base import Engine, Task, plural
-from theophrastus.models import Model, UnfinishedError
+from theophrastus.models import Model, ModelError, UnfinishedError
 from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
 
 _MAX_UNITS = 12
+_MAX_PARTS = 3
 _FIX_ATTEMPTS = 2
+_FILE_NAME = re.compile(r"[\w.-]+")
 _DEFAULT_ENGINES = {
     Language.C: "cbmc",
     Language.CPP: "esbmc",
@@ -61,6 +67,9 @@ _UNDECIDED = (Verdict.INCONCLUSIVE, Verdict.UNSUPPORTED)
 _UNCORRECTED = (
     "No correction passed the specification. Check that it asks for what you meant, because the "
     "mistake can also be there."
+)
+_WRITTEN = (
+    "The model wrote this file from the objective. Nobody has checked that it is what you meant."
 )
 _ORDER = list(Priority)
 
@@ -92,12 +101,17 @@ class Investigation:
         self._engines = tools.engines
         self._settings = tools.settings
         self._report = report
-        self._context = Context(self._settings.model_context, sources, run.documents)
+        self._context = self._read(sources)
 
     async def conduct(self) -> None:
-        if not self._context.code.units:
+        if not self.sources:
             await self._implement()
         units = self._context.code.units
+        if not units:
+            reason = "None of its files defines a function or module in a supported language."
+            self._run.exclusions.append(Exclusion(subject="The submission", reason=reason))
+            self._report(reason, None)
+            return
         paths = {unit.path for unit in units}
         place = plural(len(paths), "file") if len(paths) > 1 else "".join(paths)
         self._report(f"Found {plural(len(units), 'unit')} in {place}.", None)
@@ -111,21 +125,27 @@ class Investigation:
         for item in planned:
             await self._settle(item)
 
+    def _read(self, sources: SourceTree) -> Context:
+        return Context(
+            self._settings.model_context, sources, self._run.documents, self._run.objective
+        )
+
     async def _implement(self) -> None:
         """Writes the code first when the user only submitted a description of it."""
-        self._report("The submission holds no supported source code. Writing it first.", None)
+        self._report("The submission holds no code. Writing it first.", None)
         documents = self._context.references()
         objective = self._run.objective
-        name = await self._model.answer(
+        answer = await self._model.answer(
             f"Choose a file name for this program unit.\n\n{objective}", FileName
         )
-        language = language_of(name.path) or Language.C
+        name = PurePosixPath(answer.path).name
+        path = name if _FILE_NAME.fullmatch(name) and language_of(name) else "main.c"
         prompt = prompts.IMPLEMENT.format(
-            language=language, objective=objective, documents=documents
+            language=language_of(path), objective=objective, documents=documents
         )
-        path = name.path if language_of(name.path) else "main.c"
-        self.sources = SourceTree({**self.sources, path: await self._model.code(prompt)})
-        self._context = Context(self._settings.model_context, self.sources, self._run.documents)
+        self.sources = SourceTree({path: await self._model.code(prompt)})
+        self._context = self._read(self.sources)
+        self._run.exclusions.append(Exclusion(subject=path, reason=_WRITTEN))
 
     async def _restate(self, units: list[Unit]) -> list[Property]:
         """Takes the objective as the property, which leaves a small model less to get wrong."""
@@ -188,7 +208,7 @@ class Investigation:
         self._run.questions = [
             Question(question=q.question, assumption=q.assumption) for q in plan.questions
         ]
-        self._run.exclusions = [
+        self._run.exclusions += [
             Exclusion(subject=e.subject, reason=e.reason) for e in plan.exclusions
         ]
         planned = []
@@ -249,9 +269,9 @@ class Investigation:
             await self._attempt(item, "")
         else:
             await self._refine(item)
-            if item.verdict is Verdict.COUNTEREXAMPLE:
+            if _so_far(item) is Verdict.COUNTEREXAMPLE:
                 await self._correct(item)
-            elif item.verdict in _UNDECIDED and item.parent is None:
+            elif _so_far(item) in _UNDECIDED and item.parent is None:
                 await self._narrow(item)
         item.status = "done"
         verdict = str(item.verdict).replace("_", " ")
@@ -267,14 +287,11 @@ class Investigation:
             try:
                 specification = await self._specify(item, engine)
             except UnfinishedError as error:
-                self._report(str(error), item.id)
-                evidence = Evidence(verdict=Verdict.ERROR, reason=str(error))
-                advice = "Write a shorter specification."
-                item.attempts.append(
-                    Attempt(
-                        engine=engine.name, specification="", evidence=evidence, diagnosis=advice
-                    )
-                )
+                self._unusable(item, str(error), "Write a shorter specification.")
+                continue
+            if not specification:
+                # An engine reads an empty specification as one that the sources already hold.
+                self._unusable(item, "The model wrote no specification.", "Write one.")
                 continue
             if any(
                 (attempt.engine, attempt.specification) == (item.engine, specification)
@@ -282,7 +299,7 @@ class Investigation:
             ):
                 # The same question gets the same answer, so only another engine can help.
                 self._report("The model repeats a specification.", item.id)
-                if item.verdict in CONCLUSIVE or not self._switch_engine(item):
+                if _so_far(item) in CONCLUSIVE or not self._switch_engine(item):
                     return
                 continue
             self._report(f"Running {engine.title}.", item.id)
@@ -300,6 +317,13 @@ class Investigation:
                     return
             elif verdict is Verdict.UNSUPPORTED or number * 2 >= limit:
                 self._switch_engine(item)
+
+    def _unusable(self, item: Property, reason: str, advice: str) -> None:
+        self._report(reason, item.id)
+        evidence = Evidence(verdict=Verdict.ERROR, reason=reason)
+        item.attempts.append(
+            Attempt(engine=item.engine, specification="", evidence=evidence, diagnosis=advice)
+        )
 
     async def _specify(self, item: Property, engine: Engine) -> str:
         unit = self._unit(item)
@@ -339,7 +363,7 @@ class Investigation:
         same = sources is self.sources
         task = Task(
             sources=sources,
-            code=self._context.code if same else CodeMap(sources),
+            code=self._context.code if same else await asyncio.to_thread(CodeMap, sources),
             target=item.target,
             concern=item.concern,
             specification=specification,
@@ -358,12 +382,13 @@ class Investigation:
             ),
             Review,
         )
-        if review.faithful or not review.problem:
+        if review.faithful:
             return ""
-        attempt.diagnosis = f"A review of the specification objects: {review.problem}"
+        problem = review.problem or "It does not express the statement."
+        attempt.diagnosis = f"The model's review of the specification objects: {problem}"
         attempt.evidence.limitations.append(attempt.diagnosis)
         self._report(attempt.diagnosis, item.id)
-        return review.problem
+        return problem
 
     async def _diagnose(self, item: Property, attempt: Attempt) -> Diagnosis:
         self._report("Explaining the counterexample.", item.id)
@@ -407,7 +432,7 @@ class Investigation:
             ),
             Narrowing,
         )
-        for proposal in narrowing.properties:
+        for proposal in narrowing.properties[:_MAX_PARTS]:
             part = Property(
                 title=proposal.title,
                 statement=proposal.statement,
@@ -429,6 +454,8 @@ class Investigation:
             return
         unit = self._unit(item)
         violation = describe_counterexample(attempt.evidence.counterexample)
+        # Later attempts may have moved the property to another engine.
+        violated = item.model_copy(update={"engine": attempt.engine})
         history = ""
         for _ in range(_FIX_ATTEMPTS):
             self._report("Looking for a correction.", item.id)
@@ -446,16 +473,18 @@ class Investigation:
                 self._report(str(error), item.id)
                 break
             corrected = self._replace(unit, answer)
-            if corrected[unit.path] == self.sources[unit.path]:
+            if not answer or corrected[unit.path] == self.sources[unit.path]:
                 break
-            evidence = await self._verify(item, attempt.specification, corrected)
+            evidence = await self._verify(violated, attempt.specification, corrected)
             if evidence.verdict in PASSES:
                 broken = await self._regressions(item, corrected)
                 if not broken:
                     patch = _patch(unit.path, self.sources[unit.path], corrected[unit.path])
-                    prompt = prompts.EXPLAIN.format(patch=patch, violation=violation)
-                    text = await self._model.answer(prompt, Explanation)
-                    item.fix = Fix(explanation=text.explanation, patch=patch, evidence=evidence)
+                    item.fix = Fix(
+                        explanation=await self._explain(patch, violation),
+                        patch=patch,
+                        evidence=evidence,
+                    )
                     self._report("The specification passes with a proposed correction.", item.id)
                     return
                 result = f"It violates another property: {broken}"
@@ -464,6 +493,14 @@ class Investigation:
             history = prompts.ATTEMPT.format(specification=answer, result=result, advice="")
         self._report("No correction passed the specification.", item.id)
         attempt.evidence.limitations.append(_UNCORRECTED)
+
+    async def _explain(self, patch: str, violation: str) -> str:
+        """Describes a correction. The engine has accepted it by now, with or without words."""
+        prompt = prompts.EXPLAIN.format(patch=patch, violation=violation)
+        try:
+            return (await self._model.answer(prompt, Explanation)).explanation
+        except ModelError:
+            return ""
 
     def _replace(self, unit: Unit, answer: str) -> SourceTree:
         """Swaps one unit, ignoring anything else the answer contains."""
@@ -508,10 +545,15 @@ def _existing(unit: Unit) -> Property:
     )
 
 
+def _so_far(item: Property) -> Verdict | None:
+    """What the attempts say while the property is not settled yet."""
+    return item.decisive.evidence.verdict if item.decisive else None
+
+
 def _describe(basis: Basis) -> str:
     return f'"{basis.quote}" ({basis.source})' if basis.source else "Inferred, not documented."
 
 
 def _patch(path: str, before: str, after: str) -> str:
     old, new = before.splitlines(keepends=True), after.splitlines(keepends=True)
-    return "".join(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}"))
+    return readable("".join(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}")))

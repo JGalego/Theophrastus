@@ -95,10 +95,12 @@ def plan(unit: str, **changes: object) -> Plan:
     )
 
 
-async def investigate(model: Model, *paths: str, **sources: str) -> tuple[Run, Investigation]:
+async def investigate(
+    model: Model, *paths: str, objective: str = "Is it correct?", **sources: str
+) -> tuple[Run, Investigation]:
     engines = create_engines(Sandbox(SETTINGS))
     tree = SourceTree({path.rsplit("/", 1)[-1]: example(path) for path in paths} | sources)
-    run = Run(project_id="p", snapshot=tree.digest, objective="Is it correct?")
+    run = Run(project_id="p", snapshot=tree.digest, objective=objective)
     tools = Tools(model=model, engines=engines, settings=SETTINGS)
     investigation = Investigation(run, tree, None, tools, lambda *_: None)
     await investigation.conduct()
@@ -221,6 +223,54 @@ async def test_writes_code_from_a_description_before_verifying_it() -> None:
         plan("average.c:average"),
         FAITHFUL,
     )
-    run, investigation = await investigate(model, **{"brief.md": "Average two readings."})
+    run, investigation = await investigate(model, objective="Average two readings.")
     assert "average.c" in investigation.sources
     assert run.properties[0].verdict is Verdict.PROVEN
+    assert (run.exclusions[0].subject, "model wrote" in run.exclusions[0].reason) == (
+        "average.c",
+        True,
+    )
+
+
+async def test_invents_no_code_for_files_it_cannot_read() -> None:
+    run, investigation = await investigate(ScriptedModel([]), **{"main.go": "package main"})
+    assert run.properties == []
+    assert "supported language" in run.exclusions[0].reason
+    assert list(investigation.sources) == ["main.go"]
+
+
+async def test_an_empty_answer_is_no_specification() -> None:
+    model = ScriptedModel(["", SMALL_READINGS], plan("moving_average.c:average"), FAITHFUL)
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert [a.evidence.verdict for a in item.attempts] == [Verdict.ERROR, Verdict.BOUNDED_PASS]
+    assert "Write one." in model.prompts[2]
+
+
+async def test_a_review_without_consent_weakens_a_pass() -> None:
+    model = ScriptedModel(
+        [SMALL_READINGS, SMALL_READINGS],
+        plan("moving_average.c:average"),
+        Review(problem="", faithful=False),
+    )
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert item.verdict is Verdict.BOUNDED_PASS
+    assert "It does not express the statement." in item.attempts[0].evidence.limitations[-1]
+
+
+async def test_verifies_a_correction_with_the_engine_that_found_the_defect() -> None:
+    vacuous = AVERAGE.replace("int mean", 'REQUIRE(first != first, "never");\n    int mean')
+    safe = "int average(int first, int second) { return (int)(((long)first + second) / 2); }"
+    model = ScriptedModel(
+        [AVERAGE, vacuous, vacuous, safe],
+        plan("moving_average.c:average"),
+        Diagnosis(explanation="Large.", cause="impossible_input", advice="Exclude them."),
+        Explanation(explanation="Adds in a wider type."),
+    )
+    run, _ = await investigate(model, "c/moving_average.c")
+    [item] = run.properties
+    assert [attempt.engine for attempt in item.attempts] == ["cbmc", "cbmc", "esbmc"]
+    assert item.verdict is Verdict.COUNTEREXAMPLE
+    assert item.fix is not None
+    assert "cbmc" in item.fix.evidence.image

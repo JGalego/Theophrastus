@@ -91,7 +91,7 @@ class NarrowerProperty(BaseModel):
 
 
 class Narrowing(BaseModel):
-    properties: list[NarrowerProperty] = Field(max_length=3)
+    properties: list[NarrowerProperty] = Field(json_schema_extra={"maxItems": 3})
 
 
 class Explanation(BaseModel):
