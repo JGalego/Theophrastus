@@ -2,11 +2,14 @@ services:
   theophrastus:
     build: .
     ports: ["127.0.0.1:8080:8080"]
+    # Settings in a file named .env next to this one reach the server.
+    env_file:
+      - path: .env
+        required: false
     environment:
-      THEOPHRASTUS_MODEL_PROVIDER:
       THEOPHRASTUS_MODEL_URL: ${THEOPHRASTUS_MODEL_URL:-http://ollama:11434}
-      THEOPHRASTUS_MODEL_NAME:
-      THEOPHRASTUS_MODEL_API_KEY:
+    # A model server on this machine is at host.docker.internal, on Linux as well.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - projects:/data
       # The server starts the engines as containers next to its own.
@@ -14,7 +17,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:0.40.26
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     volumes: ["models:/root/.ollama"]
     restart: unless-stopped
 
