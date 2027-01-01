@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from typing import override
 
-from theophrastus.sandbox import Execution, Sandbox, SandboxError
+from theophrastus.sandbox import Execution, Sandbox
 from theophrastus.settings import Settings
 
 type RunProgram = Callable[[str, str, str, int], Awaitable[str]]
@@ -35,7 +35,8 @@ class WebAssembly(Sandbox):
         started = time.monotonic()
         reply = await self._run(self.program, script, json.dumps(dict(files)), seconds)
         results: dict[str, str] = json.loads(reply)
+        elapsed = time.monotonic() - started
         if not results:
-            raise SandboxError(f"{self.program} was stopped because it reached the time limit.")
+            return Execution(1, {"stdout": "", "stderr": ""}, elapsed, timed_out=True)
         status = int(results.pop("status", "0"))
-        return Execution(status, results, time.monotonic() - started, timed_out=False)
+        return Execution(status, results, elapsed, timed_out=False)

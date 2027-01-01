@@ -14,11 +14,12 @@ from theophrastus.domain import (
     Check,
     Counterexample,
     Evidence,
+    Location,
     Step,
     Verdict,
 )
 from theophrastus.engines.base import Task, passed, plural
-from theophrastus.engines.c_family import directives
+from theophrastus.engines.c_family import SPECIFICATION, directives
 from theophrastus.engines.sby import Sby
 from theophrastus.engines.sby.specification import (
     Design,
@@ -57,6 +58,7 @@ _VIOLATED = "model found for base case: FAIL"
 _EXHAUSTED = "Reached maximum number of time steps"
 _VERSION = re.compile(r"^\s*(?:Yosys|yosys -- .*?) (\d\S*)", re.MULTILINE)
 _ERROR = re.compile(r"^.*ERROR: .*$", re.MULTILINE)
+_TIMED_OUT = {"verdict": Verdict.INCONCLUSIVE, "reason": "Yosys reached the time limit."}
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,8 @@ class Yosys(Sby):
             log="\n".join(_ERROR.findall(first.stdout)),
             seconds=first.seconds,
         )
+        if first.timed_out:
+            return evidence.model_copy(update=_TIMED_OUT)
         if "netlist.json" not in first.files:
             return evidence
         modules = json.loads(first.files["netlist.json"])
@@ -186,6 +190,8 @@ class Yosys(Sby):
                 "seconds": first.seconds + second.seconds,
             }
         )
+        if second.timed_out:
+            return evidence.model_copy(update=_TIMED_OUT)
         return _interpret(second.files, evidence, design, netlist, depth)
 
 
@@ -201,11 +207,22 @@ def _interpret(
         return _violation(files, evidence, design, netlist)
     if _PROVED not in outcome and _EXHAUSTED not in outcome:
         return evidence
-    for number, assertion in enumerate(netlist.assertions):
-        if _VIOLATED not in files.get(f"reach{number}.txt", ""):
-            check = design.statement(design.location(assertion.place))
-            reason = f"The pass is vacuous. No trace of {depth} cycles reaches `{check}`."
-            return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+    unreached = [
+        design.location(assertion.place)
+        for number, assertion in enumerate(netlist.assertions)
+        if _VIOLATED not in files.get(f"reach{number}.txt", "")
+    ]
+    ends = [end for assertion in netlist.assertions for end in _ends(design, assertion.place)]
+    # Yosys leaves out a check that can never run, such as one in code that is not generated.
+    unreached += [
+        place
+        for line in design.assert_lines()
+        if (place := Location(path=SPECIFICATION, line=line)) not in ends
+    ]
+    if unreached:
+        check = design.statement(unreached[0])
+        reason = f"The pass is vacuous. No trace of {depth} cycles reaches `{check}`."
+        return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
     assumptions = evidence.assumptions
     reason = f"No reachable state violates {plural(len(netlist.assertions), 'check')}."
     if _PROVED not in outcome:
@@ -253,6 +270,18 @@ def _violation(
             "artifacts": {"trace.vcd": files["trace.vcd"]},
         }
     )
+
+
+def _ends(design: Design, place: str) -> Iterator[Location]:
+    """Yields the lines on which an assertion starts and ends.
+
+    Yosys lets one that is a statement of the module start where the statement before it ends, so
+    only its end is sure to be on a line of its own.
+    """
+    path, _, span = place.rpartition(":")
+    for end in span.split("-"):
+        if location := design.location(f"{path}:{end}"):
+            yield location
 
 
 def _check(design: Design, assertion: _Assertion, broken: list[_Assertion] | None) -> Check:

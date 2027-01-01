@@ -18,6 +18,27 @@ from theophrastus.sandbox import Execution
 _HEADERS = Path(__file__).parent / "headers"
 _COMMAND = re.compile(r"^cbmc (.+) > /tmp/out/(\S+)$", re.MULTILINE)
 _PLATFORM = ["--arch", "x86_64", "--os", "linux"]
+# What a compiler defines there. None says that it is GCC, whose extensions CBMC does not all read.
+_MACROS = (
+    "__x86_64__ 1",
+    "__x86_64 1",
+    "__amd64__ 1",
+    "__amd64 1",
+    "__linux__ 1",
+    "__linux 1",
+    "__unix__ 1",
+    "__unix 1",
+    "__LP64__ 1",
+    "_LP64 1",
+    "__CHAR_BIT__ 8",
+    "__SIZEOF_INT__ 4",
+    "__SIZEOF_LONG__ 8",
+    "__SIZEOF_POINTER__ 8",
+    "__ORDER_LITTLE_ENDIAN__ 1234",
+    "__ORDER_BIG_ENDIAN__ 4321",
+    "__BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__",
+    "__STDC__ 1",
+)
 _PREPROCESSED = {".c": ".i", ".cc": ".ii", ".cpp": ".ii", ".cxx": ".ii"}
 _SPECIFICATION_LINE = f'#line 1 "{SPECIFICATION}"\n'
 
@@ -73,8 +94,9 @@ def preprocess(files: Mapping[str, str], path: str) -> str:
         files = {**files, SPECIFICATION: specification}
         source += f'#include "{SPECIFICATION}"\n'
     preprocessor = _Preprocessor(files)
-    if PurePosixPath(path).suffix != ".c":
-        preprocessor.define("__cplusplus 201703L")
+    is_c = PurePosixPath(path).suffix == ".c"
+    for macro in (*_MACROS, "__STDC_VERSION__ 201112L" if is_c else "__cplusplus 201703L"):
+        preprocessor.define(macro)
     output = io.StringIO()
     preprocessor.parse(source, path)
     preprocessor.write(output)

@@ -34,6 +34,16 @@ COUNTER = """module counter (input wire clk, input wire rst, output reg [7:0] co
     always @(posedge clk) count <= rst ? 8'd0 : count == 8'd99 ? 8'd0 : count + 8'd1;
 endmodule
 """
+TOTAL = """int total(int n) {
+    int sum = 0;
+    for (int i = 0; i < n; i++) sum += i & 1;
+    return sum;
+}
+"""
+NEVER_NEGATIVE = """void harness(void) {
+    INPUT(int, n);
+    CHECK(total(n) >= 0, "never negative");
+}"""
 
 
 async def run(program: str, script: str, files: str, seconds: int) -> str:
@@ -131,6 +141,56 @@ def test_explains_what_the_preprocessor_rejects(source: str, problem: str) -> No
         preprocess({"a.c": source}, "a.c")
 
 
+def test_defines_the_platform_it_states() -> None:
+    source = """#if defined(__x86_64__) && defined(__linux__) && __SIZEOF_LONG__ == 8
+long wide;
+#endif
+#if __STDC_VERSION__ >= 201112L
+int modern;
+#endif
+#ifdef __GNUC__
+int extended;
+#endif
+"""
+    output = preprocess({"a.c": source}, "a.c")
+    assert "long wide;" in output
+    assert "int modern;" in output
+    assert "extended" not in output
+
+
+async def test_keeps_a_bounded_pass_when_time_runs_out() -> None:
+    claim = {"file": "specification", "line": "3", "function": "harness"}
+    loop = {"file": "total.c", "line": "3", "function": "total"}
+    passed = {"property": "harness.assertion.1", "description": "never negative"}
+    unfinished = {"property": "total.unwind.0", "description": "unwinding assertion"}
+    results = [
+        {**passed, "status": "SUCCESS", "sourceLocation": claim},
+        {**unfinished, "status": "FAILURE", "sourceLocation": loop},
+    ]
+    goals = [
+        {"description": "block 1", "status": "satisfied", "sourceLocation": loop},
+        {"description": "condition `1'", "status": "satisfied", "sourceLocation": claim},
+    ]
+    written = {
+        "stdout": "",
+        "stderr": "",
+        "status": "10",
+        "result.json": json.dumps([{"result": results}]),
+        "coverage.json": json.dumps([{"goals": goals}]),
+    }
+    unwinds: list[str] = []
+
+    async def cbmc(_: str, script: str, *__: object) -> str:
+        call = json.loads(script)["result.json"]
+        unwinds.append(call[call.index("--unwind") + 1])
+        return json.dumps(written if len(unwinds) < 3 else {})
+
+    evidence = await check(Page(cbmc, version_of), TOTAL, "total", NEVER_NEGATIVE, "total.c")
+    assert unwinds == ["8", "16", "32"]
+    assert evidence.verdict is Verdict.BOUNDED_PASS
+    assert evidence.assumptions[-1].condition.endswith("total.c:3 is unwound at most 16 times")
+
+
 @pytest.mark.parametrize(
     ("source", "module", "specification"),
     [
@@ -176,6 +236,40 @@ async def test_reports_a_bound_when_induction_fails(page: Page) -> None:
     evidence = await check(page, COUNTER, "counter", specification)
     assert evidence.verdict is Verdict.BOUNDED_PASS
     assert evidence.assumptions[-1].kind == "bound"
+
+
+async def test_is_inconclusive_when_yosys_runs_out_of_time() -> None:
+    async def stopped(*_: object) -> str:
+        return "{}"
+
+    evidence = await check(Page(stopped, version_of), FIFO, "fifo_level", LEVEL)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert evidence.reason == "Yosys reached the time limit."
+
+
+async def test_misses_a_check_that_yosys_leaves_out() -> None:
+    specification = """always @* assert (1'b1);
+`ifdef NEVER
+always @* assert (count < 8'd100);
+`endif"""
+    kept = {
+        "type": "$assert",
+        "attributes": {"src": "design.v:4.11-4.24"},
+        "connections": {"A": ["1"], "EN": ["1"]},
+    }
+    module = {"ports": {}, "netnames": {}, "cells": {"kept": kept}}
+    netlist = {"netlist.json": json.dumps({"modules": {"counter": module}}), "netlist.il": ""}
+    proof = {
+        "prove.txt": "Induction step proven: SUCCESS!",
+        "reach0.txt": "model found for base case: FAIL!",
+    }
+
+    async def yosys(_: str, script: str, *__: object) -> str:
+        return json.dumps({"stdout": ""} | (netlist if "write_json" in script else proof))
+
+    evidence = await check(Page(yosys, version_of), COUNTER, "counter", specification)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert evidence.reason.endswith("reaches `always @* assert (count < 8'd100)`.")
 
 
 async def test_refuses_several_clocks(page: Page) -> None:
@@ -235,11 +329,13 @@ async def test_investigates_with_the_model_of_the_visitor(  # noqa: PLR0913, PLR
         path,
         source,
         "Can it overflow?",
+        "Small model",
         chat,
         lambda _, run: updates.append(Run.model_validate_json(run)),
     )
     run = updates[-1]
     assert run.status is RunStatus.COMPLETED, run.error
+    assert run.model == "Small model"
     [item] = run.properties
     assert (item.statement, item.target.symbol) == ("Can it overflow?", unit)
     assert item.verdict is Verdict.COUNTEREXAMPLE

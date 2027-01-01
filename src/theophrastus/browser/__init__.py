@@ -66,15 +66,24 @@ class Page:
         [engine] = [e for e in self._engines.values() if language in e.languages]
         return (await engine.verify(task)).model_dump_json()
 
-    async def investigate(
-        self, path: str, source: str, objective: str, chat: Chat, report: Callable[[str, str], None]
+    async def investigate(  # noqa: PLR0913, PLR0917
+        self,
+        path: str,
+        source: str,
+        objective: str,
+        model: str,
+        chat: Chat,
+        report: Callable[[str, str], None],
     ) -> None:
         """Lets the model of the visitor investigate. `report` gets a message and the run."""
         tree = SourceTree({path: source})
-        model = _PageModel(self._settings, chat)
-        run = Run(project_id="", snapshot=tree.digest, objective=objective, model=model.name)
+        run = Run(project_id="", snapshot=tree.digest, objective=objective, model=model)
         run.status = RunStatus.RUNNING
-        tools = Tools(model=model, engines=self._engines, settings=self._settings)
+        tools = Tools(
+            model=_PageModel(self._settings, model, chat),
+            engines=self._engines,
+            settings=self._settings,
+        )
 
         def tell(message: str, _: str | None = None) -> None:
             report(message, run.model_dump_json())
@@ -90,8 +99,9 @@ class Page:
 
 
 class _PageModel(OpenAICompatible):
-    def __init__(self, settings: Settings, chat: Chat) -> None:
+    def __init__(self, settings: Settings, name: str, chat: Chat) -> None:
         super().__init__(settings, httpx.AsyncClient())
+        self.name = name
         self._complete = chat
 
     @override
