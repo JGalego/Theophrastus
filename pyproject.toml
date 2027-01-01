@@ -5,6 +5,14 @@ description = "Open-source, self-hosted, autonomous formal verification of C, C+
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "João Galego" }]
+keywords = ["formal verification", "model checking", "cbmc", "kani", "verus", "symbiyosys", "lean", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.170",
@@ -23,6 +31,12 @@ dependencies = [
 
 [project.scripts]
 theophrastus = "theophrastus.cli:main"
+
+[project.urls]
+Homepage = "https://jgalego.github.io/Theophrastus/"
+Documentation = "https://jgalego.github.io/Theophrastus/docs/"
+Repository = "https://github.com/JGalego/Theophrastus"
+Issues = "https://github.com/JGalego/Theophrastus/issues"
 
 [build-system]
 requires = ["hatchling"]
@@ -55,7 +69,7 @@ select = [
 "src/theophrastus/cli.py" = ["ASYNC240", "PLR0915"]
 "src/theophrastus/client.py" = ["ANN401", "PLR0913"]
 "src/theophrastus/domain.py" = ["S105"]
-"src/theophrastus/mcp_server.py" = ["ASYNC240", "E501"]
+"src/theophrastus/mcp_server.py" = ["ASYNC240", "E501", "PLR0913", "PLR0917"]
 "tests/*" = ["PLR2004", "S101"]
 "web/site/assemble.py" = ["S310", "S603"]
 "web/site/cbmc/library.py" = ["S603", "S607"]
