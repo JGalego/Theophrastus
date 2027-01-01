@@ -242,6 +242,8 @@ test("knows the standard library of C", async ({ page }) => {
 #include <string.h>
 void harness(void) {
     INPUT(int, year);
+    const char *word = is_leap_year(year) ? "oak" : "elm";
+    CHECK(strlen(word) == 3, "both words have three letters");
     int *years = calloc(1, sizeof(int));
     REQUIRE(years != NULL, "there is enough memory");
     memcpy(years, &year, sizeof(int));
@@ -249,8 +251,6 @@ void harness(void) {
     REQUIRE(more != NULL, "there is enough memory");
     CHECK(more[0] == year, "the first moved");
     free(more);
-    const char *word = is_leap_year(year) ? "oak" : "elm";
-    CHECK(strlen(word) == 3, "both words have three letters");
 }`);
   await check(page);
   await expect(page.getByText("🟢 PROVEN")).toBeVisible();
