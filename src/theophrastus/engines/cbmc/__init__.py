@@ -120,6 +120,7 @@ class Cbmc(Engine):
 
         async def attempt(unwind: int, seconds: int) -> tuple[Evidence, _Output]:
             script = _script(workspace, flags, unwind)
+            task.report(f"Searching all inputs with loop limit {unwind}")
             execution = await self._sandbox.run(self.image, workspace.files, script, seconds)
             evidence = _interpret(execution, assumptions, unwind).model_copy(
                 update={"command": script, "inputs": workspace.added, "seconds": execution.seconds}

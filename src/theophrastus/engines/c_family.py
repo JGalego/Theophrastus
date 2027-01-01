@@ -147,6 +147,7 @@ async def replay(
     """Compiles the sources with the counterexample as input and attaches a confirmed reproducer."""
     if evidence.counterexample is None or not task.specification:
         return evidence
+    task.report("Running the compiled code with the counterexample")
     unit = task.unit
     cpp = unit.language is Language.CPP
     path = f"{_REPRODUCER}.{'cpp' if cpp else 'c'}"

@@ -1,5 +1,6 @@
 """Checks what the command line concludes from results, without an engine."""
 
+import io
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from theophrastus import ci, cli
 from theophrastus.api import create_app
 from theophrastus.client import Client
 from theophrastus.domain import Project, Property, Run, RunStatus, Verdict
+from theophrastus.progress import Progress
 from theophrastus.service import Service
 from theophrastus.settings import Settings
 from theophrastus.store import Store
@@ -121,3 +123,45 @@ def test_explains_what_it_cannot_read(
     Path("empty.toml").write_text("property = []", encoding="utf-8")
     assert local(*arguments) == cli.FAILURE
     assert capsys.readouterr().err.startswith("theophrastus: ")
+
+
+@pytest.mark.parametrize(
+    ("words", "terminal", "greets"),
+    [
+        ([], True, True),
+        (["--help"], True, True),
+        (["serve"], True, True),
+        (["mcp"], True, False),
+        (["check", "cbmc"], True, True),
+        (["check", "cbmc", "--json"], True, False),
+        (["list"], True, False),
+        (["--help"], False, False),
+    ],
+)
+def test_only_greets_a_person_who_is_starting_out(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    words: list[str],
+    terminal: bool,
+    greets: bool,
+) -> None:
+    monkeypatch.setattr("sys.stdout.isatty", lambda: terminal)
+    cli._greet(words)
+    assert (cli.BANNER in capsys.readouterr().out) is greets
+
+
+class Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.mark.anyio
+async def test_follows_the_steps_on_a_terminal_only() -> None:
+    screen, pipe = Terminal(), io.StringIO()
+    for stream in (screen, pipe):
+        async with Progress(stream) as progress:
+            progress("Reading")
+            progress("Searching")
+    assert "✓ Reading (0s)\n" in screen.getvalue()
+    assert "✓ Searching (0s)\n" in screen.getvalue()
+    assert pipe.getvalue() == ""

@@ -3,7 +3,7 @@
 import hashlib
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -22,6 +22,10 @@ from theophrastus.domain import (
 from theophrastus.sandbox import Sandbox, SandboxError
 
 
+def _unheard(step: str) -> None:
+    """Stands in when nobody is following the steps of a task."""
+
+
 class SpecificationError(Exception):
     """The specification breaks a rule that keeps verdicts meaningful."""
 
@@ -36,6 +40,8 @@ class Task:
     concern: Concern
     specification: str
     timeout: int
+    report: Callable[[str], None] = _unheard
+    """Told about each step as it starts."""
 
     @property
     def unit(self) -> Unit:
@@ -95,6 +101,7 @@ class Engine(ABC):
             if not image_id:
                 reason = f"The image is missing. Run `theophrastus engines build {self.name}`."
                 return Evidence(verdict=Verdict.ERROR, reason=reason)
+            task.report(f"Checking with {self.title}")
             evidence = await self._verify(task)
         except SpecificationError as error:
             evidence = Evidence(verdict=Verdict.ERROR, reason=f"Specification rejected. {error}")

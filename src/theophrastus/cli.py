@@ -3,8 +3,10 @@
 import argparse
 import asyncio
 import io
+import os
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 
 import uvicorn
@@ -28,6 +30,7 @@ from theophrastus.engines import create_engines
 from theophrastus.engines.base import Task
 from theophrastus.local import path_within, read_directory
 from theophrastus.mcp_server import create_mcp_server
+from theophrastus.progress import Progress
 from theophrastus.sandbox import Sandbox, SandboxError
 from theophrastus.settings import Settings
 from theophrastus.sources import MANIFEST, SourceError, SourceTree
@@ -37,11 +40,17 @@ SUCCESS, UNSATISFIED, FAILURE = 0, 1, 2
 type Arguments = argparse.Namespace
 type Command = Callable[[Arguments], int]
 
+BANNER = """\
+╔╦╗╦ ╦╔═╗╔═╗╔═╗╦ ╦╦═╗╔═╗╔═╗╔╦╗╦ ╦╔═╗
+ ║ ╠═╣║╣ ║ ║╠═╝╠═╣╠╦╝╠═╣╚═╗ ║ ║ ║╚═╗
+ ╩ ╩ ╩╚═╝╚═╝╩  ╩ ╩╩╚═╩ ╩╚═╝ ╩ ╚═╝╚═╝"""
+
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")  # Windows may not default to it.
+    _greet(sys.argv[1:])
     arguments = _parser().parse_args()
     try:
         sys.exit(arguments.command(arguments))
@@ -50,6 +59,17 @@ def main() -> None:
         sys.exit(FAILURE)
     except KeyboardInterrupt:
         sys.exit(130)
+
+
+def _greet(words: list[str]) -> None:
+    """Show the banner to a person who is starting out, never to a program reading the output."""
+    wanted = not words or words[0] in ("-h", "--help", "serve", "check")
+    if not sys.stdout.isatty() or not wanted or "--json" in words:
+        return
+    green, plain = "\033[32m", "\033[0m"
+    if "NO_COLOR" in os.environ or sys.platform == "win32":
+        green = plain = ""
+    print(f"{green}{BANNER}{plain}\n🌿 Tests pass. Proofs hold.  v{__version__}\n", flush=True)
 
 
 def _serve(arguments: Arguments) -> int:
@@ -172,7 +192,10 @@ async def _check(arguments: Arguments) -> int:
         specification=specification.read_text(encoding="utf-8") if specification else "",
         timeout=settings.engine_timeout,
     )
-    evidence = await engine.verify(task)
+    async with Progress(sys.stderr) as progress:
+        evidence = await engine.verify(replace(task, report=progress))
+    if progress.shown:
+        print(file=sys.stderr)
     if arguments.json:
         print(evidence.model_dump_json(indent=2))
     else:
