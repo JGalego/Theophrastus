@@ -8,6 +8,8 @@ The specification is inserted at the end of your module, so it can read every si
 
 ## Example
 
+One of the examples is a FIFO that counts how full it is:
+
 ```shell
 theophrastus verify examples/verilog/fifo_level.v "The level never exceeds eight."
 ```

@@ -6,11 +6,15 @@ Theophrastus speaks the [Model Context Protocol](https://modelcontextprotocol.io
 
 ### Claude Code
 
+Add the server with one command:
+
 ```shell
 claude mcp add theophrastus -- theophrastus mcp
 ```
 
 ### Codex
+
+Codex has a similar command:
 
 ```shell
 codex mcp add theophrastus -- theophrastus mcp

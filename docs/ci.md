@@ -22,6 +22,8 @@ A Verus contract repeats its function, so update it whenever you change the func
 
 ## Run it
 
+One command repeats every check and can write a JUnit report:
+
 ```shell
 theophrastus ci --junit results.xml
 ```
@@ -29,6 +31,8 @@ theophrastus ci --junit results.xml
 The command reads `theophrastus.toml` in the current directory. Name the manifest if it is elsewhere, as in `theophrastus ci src/theophrastus.toml`. It prints every property and exits with 1 if one of them no longer meets its expected verdict.
 
 ## GitHub Actions
+
+This job runs the checks on GitHub:
 
 ```yaml
 jobs:

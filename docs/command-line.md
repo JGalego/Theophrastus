@@ -4,6 +4,8 @@ Commands that start or read runs talk to the server, which `theophrastus serve` 
 
 ## Start a run
 
+Give `verify` your code and say what you want to know:
+
 ```shell
 theophrastus verify ./ring-buffer "Prove that no element is lost." --document requirements.md
 theophrastus verify https://github.com/OWNER/NAME "Prove that every function is memory safe."
@@ -12,6 +14,8 @@ theophrastus verify https://github.com/OWNER/NAME "Prove that every function is 
 The path can be a file, a directory or a public GitHub repository, optionally with `/tree/REF`. In a Git repository, ignored files are left out. Credentials, dependencies and binary files are always left out. Add `--document` for every file of requirements, which has to be plain text. Add `--name` to name the project and `--detach` if you do not want to wait.
 
 ## Follow and read it
+
+Every run has an ID. Use it to follow the run and fetch the results:
 
 ```shell
 theophrastus list
@@ -49,6 +53,8 @@ Leave out the specification if the sources already contain it, for example a Kan
 [Verify in CI](ci.md) describes `theophrastus ci`, which repeats many checks at once.
 
 ## Manage projects
+
+You can rename projects and stop or remove what you no longer need:
 
 ```shell
 theophrastus rename PROJECT "Ring buffer"

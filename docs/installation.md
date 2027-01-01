@@ -61,6 +61,8 @@ Any other model works if its context is large enough for your code. Larger model
 
 ## Start the server
 
+With an engine built and a model ready you can start Theophrastus:
+
 ```shell
 theophrastus serve
 ```
@@ -69,11 +71,13 @@ It listens on `http://127.0.0.1:8080`. The server keeps your projects and runs t
 
 ## Your first run
 
+Keep the server running and ask a question from another terminal:
+
 ```shell
 theophrastus verify ./src "Show that the parser never reads out of bounds, whatever the input."
 ```
 
-A run takes minutes, or longer on a machine without a graphics card. The [examples](https://github.com/JGalego/Theophrastus/tree/main/examples) are small programs to start with.
+A run takes minutes, or longer on a machine without a graphics card. The [examples](https://github.com/JGalego/Theophrastus/tree/main/examples) are small programs that make a good first try.
 
 ## With Docker only
 

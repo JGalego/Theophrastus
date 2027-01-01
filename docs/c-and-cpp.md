@@ -18,6 +18,8 @@ A function that already calls `__CPROVER_assert`, `__CPROVER_assume` or their co
 
 ## Example
 
+One of the examples computes a moving average. Ask whether it stays in range:
+
 ```shell
 theophrastus verify examples/c/moving_average.c "Is the average always between the smallest and the largest reading?"
 ```

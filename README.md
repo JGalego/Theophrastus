@@ -24,58 +24,84 @@ Theophrastus verifies C, C++, Rust and Verilog with open-source engines and a la
 
 ## Spot the bug
 
+In his classic book *Programming Pearls*, Jon Bentley built a [binary search](https://en.wikipedia.org/wiki/Binary_search) implementation much like the one below and then proved step by step that it was correct.[^bentley]
+
 ```c
-/* Returns the index halfway between `low` and `high`. */
-int middle(int low, int high) {
-    return (low + high) / 2;
+/* Returns an index of `key` in the ascending array `values`, or -1. */
+int binary_search(const int *values, int length, int key) {
+    int low = 0;
+    int high = length - 1;
+    while (low <= high) {
+        int middle = (low + high) / 2;
+        if (values[middle] == key) {
+            return middle;
+        }
+        if (values[middle] < key) {
+            low = middle + 1;
+        } else {
+            high = middle - 1;
+        }
+    }
+    return -1;
 }
 ```
 
-You have seen this line in many a binary search. It compiles without a warning. It passes every test most of us would think to write. An engine does not think of tests. It considers every possible input at once, and comes back with this:
+Looks fine, doesn't it? It compiles without any warnings and it passes every test most of us would think to write. But a test only tries the inputs someone picked. As the saying goes, testing can show that bugs are there but never that they are all gone.[^dijkstra] 
+
+Theophrastus takes a different approach. Instead of trying inputs one by one, it asks the verification engine (in this case, [CBMC](https://www.cprover.org/cbmc/)) to reason about all of them at once. In this case, the engine finds that `low + high` can overflow when we're dealing with huge arrays. Here's a 🔴 COUNTEREXAMPLE:
 
 ```c
-middle(1436844022, 1437859844) == -710131715
+binary_search(values, 1125777910, 670733568) == -1056886298
 ```
 
-Halfway between two valid indices lies a negative one, because the sum overflowed. Theophrastus reports a 🔴 **COUNTEREXAMPLE** and runs the compiled code to confirm it. Write `low + (high - low) / 2` instead, and the same specification comes back as 🟢 **PROVEN**. That is not "no test failed". It holds for every pair of indices, under assumptions the report spells out.
+> Don't feel bad if you missed it, a lot of experts got this one wrong too. Joshua Bloch, author of *Effective Java*, once Google's chief Java architect and one of the engineers who built Java's standard library, made the same mistake in its binary search implementation and nobody noticed for about 10 years.[^bloch]
 
-The same line [sat unnoticed in Java's own binary search](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for years before it broke someone's program.
+> **Want to break something yourself?** Try the [playground](https://theophrastus.fun/playground/) and run real engines in your browser.
 
-Want to break something yourself? The [playground](https://theophrastus.fun/playground/) runs real engines in your browser. Start with [Heartbleed](https://theophrastus.fun/playground/#heartbleed).
+[^bentley]: Jon Bentley, *Programming Pearls*, 2nd ed., Addison-Wesley, 2000, column 4, "Writing Correct Programs". The first edition appeared in 1986.
+
+[^dijkstra]: A variation on Edsger W. Dijkstra: "Program testing can be used to show the presence of bugs, but never to show their absence!" From ["Notes on Structured Programming"](https://www.cs.utexas.edu/~EWD/ewd02xx/EWD249.PDF) (EWD249), 1970.
+
+[^bloch]: Joshua Bloch, ["Extra, Extra - Read All About It: Nearly All Binary Searches and Mergesorts are Broken"](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/), Google Research, 2006.
 
 ## How it works
 
-Give Theophrastus a file, a directory or a GitHub repository and say in plain English what matters. It then works through the problem on its own.
+Think of Theophrastus as a very patient proofreader for computer programs. You hand it your code and tell it in plain English what must always be true. Theophrastus does the checking for you and reports back on what it found.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/architecture.svg">
   <img src="docs/architecture-animated.svg" alt="Theophrastus reads the code, asks a model you host for a specification, runs an engine in a sandbox, decides the verdict from its output, refines and reports.">
 </picture>
 
-1. **Ask.** Send code, an objective and any requirements from the web application, the command line, a coding agent or the REST API.
-2. **Read.** [Tree-sitter](https://tree-sitter.github.io) parses the code, and Theophrastus maps its functions and modules and the calls between them. No model is involved.
-3. **Propose.** The model states properties, each with the sentence in your documents or code that supports it, and writes a specification for each. If your intent is unclear, Theophrastus tells you what it assumed and asks. An audit rejects any specification that would change the code.
-4. **Run.** The engine that suits the code checks the specification in a container without network access.
-5. **Decide.** The verdict is computed from the engine's output. A counterexample is replayed against the compiled code or the simulated design where that is possible.
-6. **Refine.** The model explains what went wrong. It then repairs the specification, narrows the property, tries another engine or corrects a copy of the code, which has to pass the same specification.
-7. **Report.** You get every assumption, limitation, tool version and command, and a bundle with everything needed to repeat the result.
+1. **Ask.** You share your code and state a rule it must never break, such as “an account balance never drops below zero”.
+2. **Read.** Theophrastus looks through your code to learn what it does, which parts make it up and how they connect.
+3. **Propose.** An AI model translates your rule into precise logic that a computer can check and suggests more rules based on your code and documents.
+4. **Run.** A separate verification engine works through every case within its limits to see if your code ever breaks a rule.
+5. **Decide.** The verification engine has the final word, so the AI cannot talk its way past a broken rule.
+6. **Refine.** If something fails or gets stuck the AI works out why and tries another way.
+7. **Report.** When it's done, you get a clear answer that says what was checked, what was taken for granted and how to repeat it.
 
-### The model proposes. The engine decides.
+It all comes down to one operating rule:
 
-Language models are good at guessing what code should do and bad at being certain about it. So the model never issues a verdict. It writes specifications, reads failures and suggests what to try next. Every verdict is computed from the output of a verification engine, and a run in which the engine checked nothing counts as an error, never as a pass.
+> **The model proposes. The engine decides.**
+
+
+Language models are good at guessing what code should do but they can be confidently wrong. That is why the model only writes rules and suggests what to try next. Every verdict comes from what the verification engine actually found. For instance, a run in which it checked nothing always counts as an error, never as a pass.
 
 ## Verdicts, not adjectives
 
 | Verdict | What it means |
 | --- | --- |
 | 🟢 **PROVEN** | Established by the engine within the stated model and assumptions. |
-| 🔵 **BOUNDED PASS** | No violation exists within the stated bounds. Beyond them, unknown. |
+| 🔵 **BOUNDED PASS**[^bounded] | No violation exists within the stated bounds[^bounded]. |
 | 🔴 **COUNTEREXAMPLE** | The engine found a concrete violation. |
 | 🟡 **INCONCLUSIVE** | The engine could neither establish nor refute the property. |
 | ⚪ **UNSUPPORTED** | The code or property is outside what the engine can analyse. |
 | 🟣 **ERROR** | Verification did not complete because of a technical failure. |
 
-A bounded pass is useful, but it is not a proof, and Theophrastus never presents it as one.
+**Got a green light?** Read the report before you celebrate. It lists everything the proof takes for granted. Get one of those wrong and the pass means less than you think.
+
+[^bounded]: You can think of a bounded pass as good news with a catch. The engine found nothing wrong as far as it looked but it did not look everywhere. So Theophrastus will never call that a proof.
 
 ## Engines
 
@@ -92,65 +118,94 @@ Theophrastus chooses for you. Each engine is a fixed release, checked against it
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/). On Linux and macOS, this installs Theophrastus and builds CBMC, the engine for C:
+### Prepare
+
+- 🐳 [Docker](https://docs.docker.com/get-docker/) to run the engines
+- ⚡ [uv](https://docs.astral.sh/uv/) to install and manage Theophrastus
+- 🦙 [Ollama](https://ollama.com) or any OpenAI-compatible server if you want to ask questions in plain English
+- 💾 About 20 GB of disk if you want every engine
+
+### Install
+
+On Linux and macOS:
 
 ```shell
 curl -fsSL https://theophrastus.fun/install.sh | sh
 ```
 
-On Windows, use PowerShell:
+On Windows:
 
 ```powershell
 irm https://theophrastus.fun/install.ps1 | iex
 ```
 
-[Installation](https://theophrastus.fun/docs/installation/) explains what the script does and lists other ways, such as Docker Compose.
+This will set up Theophrastus with CBMC, the engine for C. [Installation](https://theophrastus.fun/docs/installation/) has the details and other options such as 🐙 Docker Compose.
 
-Check a function against a specification you wrote. This needs no model. Save the function above as `middle.c` and this as `middle.spec.c`:
+### Check
 
-```c
-void harness(void) {
-    INPUT(int, low);
-    INPUT(int, high);
-    REQUIRE(0 <= low && low <= high, "they are indices in order");
-    int result = middle(low, high);
-    CHECK(low <= result && result <= high, "the middle lies between them");
-}
-```
+The function above is in [examples/quickstart](examples/quickstart/) with a specification that asks for one thing: the result is an index or -1. No model is needed for this part.
 
 ```shell
-theophrastus check cbmc middle.c middle middle.spec.c
+git clone https://github.com/JGalego/Theophrastus
+cd Theophrastus/examples/quickstart
+theophrastus check cbmc binary_search.c binary_search binary_search.spec.c
 ```
 
+You should see something like this:
+
 ```text
+╔╦╗╦ ╦╔═╗╔═╗╔═╗╦ ╦╦═╗╔═╗╔═╗╔╦╗╦ ╦╔═╗
+ ║ ╠═╣║╣ ║ ║╠═╝╠═╣╠╦╝╠═╣╚═╗ ║ ║ ║╚═╗
+ ╩ ╩ ╩╚═╝╚═╝╩  ╩ ╩╩╚═╩ ╩╚═╝ ╩ ╚═╝╚═╝
+🌿 Tests pass. Proofs hold.  v0.1.0
+
+✓ Checking with CBMC (0s)
+✓ Searching all inputs with loop limit 33 (3s)
+✓ Running the compiled code with the counterexample (0s)
+
 🔴 COUNTEREXAMPLE
-CBMC found inputs that violate: arithmetic overflow on signed + in low + high.
-    specification:2: low = 1436844022
-    specification:3: high = 1437859844
-    specification:5: low = 1436844022, high = 1437859844
+CBMC found inputs that violate: a result is an index or -1.
+    specification:5: length = 1125777910
+    specification:6: key = 670733568
+    ...
+    binary_search.c:6: middle = -1056886298
+    specification:10: found = -1056886298
 Running the compiled code with these inputs reproduced it.
-Assumes (precondition): 0 <= low && low <= high
+Assumes (precondition): 0 <= length
+Assumes (precondition): values != NULL
 Assumes (model): 64-bit little-endian Linux with a 32-bit int and a 64-bit long
 ```
 
-Or hand over the whole investigation. This needs a model, for example with [Ollama](https://ollama.com). Start the server in one terminal:
+### Ask
+
+Start Theophrastus:
 
 ```shell
 ollama pull qwen3.6:27b
 theophrastus serve
 ```
 
-Open <http://127.0.0.1:8080> or ask your question in another terminal:
+Open <http://127.0.0.1:8080> or ask from another terminal:
 
 ```shell
 theophrastus verify ./src "Show that the parser never reads out of bounds, whatever the input."
 ```
 
-Run `theophrastus engines build` without a name to build every engine. Together they take about 20 GB of disk, most of it for Lean with Mathlib. Set `THEOPHRASTUS_MODEL_NAME` to use another model. Any server with an OpenAI-compatible endpoint works as well. The [examples](examples/README.md) are small programs to start with. Some are correct and some are not, and the code does not say which.
+Set `THEOPHRASTUS_MODEL_NAME` to use a different model. Looking for something to try? Some of the [examples](examples/README.md) are correct and some are not and the code does not say which.
+
+### Expand
+
+Theophrastus also verifies C++, Rust, Verilog and Lean. One command builds the engines for them:
+
+```shell
+theophrastus engines build
+```
+
+If you don't name an engine, this builds all of them. Lean with Mathlib takes most of the space. Add an engine name to build just one.
 
 ## Use it from your coding agent
 
-Theophrastus speaks the [Model Context Protocol](https://modelcontextprotocol.io). With the server running, connect Claude Code like this:
+Theophrastus speaks [MCP](https://modelcontextprotocol.io) too. With the server running, connect Claude Code like this:
 
 ```shell
 claude mcp add theophrastus -- theophrastus mcp
@@ -181,7 +236,7 @@ The command fails as soon as a change breaks something that used to hold.
 
 ## Status
 
-Theophrastus is young, and this table is meant to be as honest as its reports.
+Unlike its namesake, Theophrastus is still young... and mostly experimental.
 
 | Part | State |
 | --- | --- |
@@ -191,15 +246,21 @@ Theophrastus is young, and this table is meant to be as honest as its reports.
 | Playground in the browser | 🟢 Checks C, simple C++ and Verilog against your specification, tested end to end. The result for Rust is a recording. It also works from plain English. On a laptop without a graphics card, a 2B model in the browser found the Heartbleed bug within a minute. Models this small misread some questions, so read the specification too. |
 | Web application and server image | 🟢 The application is tested end to end with a scripted model. The image is built and has to run a check with CBMC. |
 
-The server has no login of its own. It listens on localhost, and you should keep it there or put it behind a proxy that authenticates.
+The server has no login of its own and listens on localhost. Either keep it there or put it behind a proxy that can handle authentication.
 
 ## The name
 
 When Aristotle left the Lyceum, he left the school and his library to Theophrastus, who went on to write the founding works of botany by looking at plants very closely. It seemed a good name for a tool that inherits an idea, keeps the library at home and trusts only what can be examined.
 
-The portrait follows an ancient bust that carries his name. The beard of leaves is our addition. His brow and nose form ⊤, the sign logicians use for "true".
+<p align="center">
+  <img src="https://antigonejournal.com/wp-content/uploads/2022/11/TheophUoA.png" width="600" alt="A painted frieze with names in Greek. Aristotle holds a knife over a bird while Theophrastus and Strato look on and Demosthenes reads apart from them.">
+  <br>
+  <em>Theophrastus (in blue) watches Aristotle give an anatomy lesson. From a frieze at the University of Athens designed by Carl Rahl. Image from <a href="https://antigonejournal.com/2022/11/theophrastus-character-sketch-31/">Antigone</a>.</em>
+</p>
 
-The idea comes from [Aristotle](https://aristotle.harmonic.fun), the verification agent by [Harmonic](https://harmonic.fun). Theophrastus is an independent project. It is not affiliated with or endorsed by Harmonic and contains none of its code.
+The logo follows an ancient bust that carries his name. The beard of leaves is our addition. His brow and nose form ⊤, the sign logicians use for "true".
+
+The inspiration comes from [Aristotle](https://aristotle.harmonic.fun), the verification agent by [Harmonic](https://harmonic.fun). Theophrastus is an independent project. It is not affiliated with or endorsed by Harmonic and contains none of its code.
 
 ## Licence
 

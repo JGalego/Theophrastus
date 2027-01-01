@@ -4,6 +4,7 @@ Small programs to try Theophrastus on. The comments in the code only describe th
 
 | File | What Theophrastus should find |
 | --- | --- |
+| `quickstart/binary_search.c` | Defect. The midpoint overflows for huge arrays. Its specification is next to it. |
 | `c/ring_buffer.c` | Correct. `ring_push` and `ring_pop` keep the invariant stated in the header. |
 | `c/binary_search.c` | Correct for a length that is not negative. The result is an index of the key or -1. |
 | `c/moving_average.c` | Defect. The sum overflows for large readings. |

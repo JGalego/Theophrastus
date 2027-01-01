@@ -12,6 +12,8 @@ If your sources already contain Kani harnesses or Verus contracts, Theophrastus 
 
 ## Example
 
+One of the examples finds the largest element of a slice:
+
 ```shell
 theophrastus verify examples/rust/max_index.rs "The result is the index of a largest element, for a slice of any length."
 ```
