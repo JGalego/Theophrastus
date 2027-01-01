@@ -13,7 +13,9 @@ Verus proves the absence of overflow, out-of-bounds access and endless loops tog
 
 ## Rules
 
-- `assume`, `admit`, `external_body`, axioms and `verifier` attributes are rejected.
+- `assume`, `admit`, `external_body`, axioms and `verifier` attributes are rejected, also under another name. Verus itself is asked to refuse what is taken on trust.
+- Every attribute other than `#[verus_spec]` counts as code. Keep those of the source, such as `#[inline]`, and add none.
+- Some call must meet the preconditions and return. A proof that holds because none does is withdrawn as vacuous.
 - Specifications use mathematical integers. Convert with `as int` and write `values@` or `values[i]` with `i: int` for the contents of a slice.
 - An invariant must bound every index the loop body uses and must imply the postcondition once the loop ends.
 - For a parameter `x: &mut T`, write `old(x)` for the value before the call and `final(x)` for the value after it.

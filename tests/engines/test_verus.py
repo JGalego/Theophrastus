@@ -42,6 +42,35 @@ impl TokenBucket {
         true
     }
 }"""
+LEMMA = """use vstd::prelude::*;
+
+verus! {
+
+pub proof fn anything()
+    ensures false,
+{
+    assume(false);
+}
+
+}
+"""
+CAPPED = """/// Trusted without a proof.
+#[verifier::external_body]
+#[verus_spec(top => ensures top == 9)]
+pub fn limit() -> u64 {
+    9
+}
+
+pub fn capped(value: u64) -> u64 {
+    let top = limit();
+    if value > top { top } else { value }
+}
+"""
+CAP = """#[verus_spec(result => ensures result <= 9)]
+pub fn capped(value: u64) -> u64 {
+    let top = limit();
+    if value > top { top } else { value }
+}"""
 
 
 async def test_proves_a_contract_for_slices_of_any_length(verify: Verify) -> None:
@@ -70,6 +99,32 @@ async def test_withdraws_a_vacuous_proof(verify: Verify) -> None:
     assert "vacuous" in evidence.reason
 
 
+async def test_withdraws_a_proof_that_holds_because_no_call_returns(verify: Verify) -> None:
+    sources = {"capped.rs": CAPPED.replace("top == 9", "false")}
+    evidence = await verify("verus", ("capped.rs", "capped"), CAP, replace=sources)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert evidence.reason.startswith("The proof is vacuous.")
+
+
+async def test_withdraws_a_proof_that_rests_on_an_assumption_in_another_file(
+    verify: Verify,
+) -> None:
+    sources = {"lib.rs": "pub mod lemmas;\npub mod max_index;\n", "lemmas.rs": LEMMA}
+    lemma = "proof! { crate::lemmas::anything(); }"
+    resting = PROOF.replace("let mut best = 0;", f"{lemma} let mut best = 0;")
+    evidence = await verify("verus", TARGET, resting, replace=sources)
+    assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert "`assume`/`admit` at lemmas.rs:8" in evidence.reason
+
+
+async def test_names_what_the_sources_take_on_trust(verify: Verify) -> None:
+    evidence = await verify("verus", ("capped.rs", "capped"), CAP, replace={"capped.rs": CAPPED})
+    assert evidence.verdict is Verdict.PROVEN
+    assert [a.condition for a in evidence.assumptions if a.kind == "stub"] == [
+        "Functions marked as external in the sources meet their contracts"
+    ]
+
+
 @pytest.mark.parametrize(
     ("original", "replacement", "complaint"),
     [
@@ -77,6 +132,12 @@ async def test_withdraws_a_vacuous_proof(verify: Verify) -> None:
         ("let mut best = 0;", "proof! { admit(); } let mut best = 0;", "must not use admit"),
         ("pub fn max_index", "#[verifier::external_body] pub fn max_index", "external_body"),
         ("ensures", "returns", "`ensures` clause"),
+        ("if values[index]", "#[cfg(any())] if values[index]", "differs from the source"),
+        (
+            "#[verus_spec(best =>",
+            "verus! { use vstd::prelude::assume_ as helper; }\n#[verus_spec(best =>",
+            "must not use assume_",
+        ),
     ],
 )
 async def test_rejects_specifications_that_prove_nothing(

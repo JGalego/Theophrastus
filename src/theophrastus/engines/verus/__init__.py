@@ -6,8 +6,10 @@ accepts it when removing those annotations gives back the original code token fo
 
 import json
 import re
+import shlex
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -30,8 +32,9 @@ _HEADER = "#![feature(proc_macro_hygiene)] "
 _IMPORT = "\nuse vstd::prelude::*;\n"
 _MARKER = b"#[verus_verify] "
 _GHOST_BLOCKS = {"proof", "proof_decl"}
-_DECORATIONS = {"attribute_item", "line_comment", "block_comment"}
-_UNPROVED_CLAIMS = {"admit", "assume", "axiom"}
+_COMMENTS = {"line_comment", "block_comment"}
+_DECORATIONS = _COMMENTS | {"attribute_item"}
+_UNPROVED_CLAIMS = {"admit", "assume", "assume_", "axiom"}
 _FORBIDDEN = _UNPROVED_CLAIMS | {
     "assume_specification",
     "external",
@@ -39,8 +42,12 @@ _FORBIDDEN = _UNPROVED_CLAIMS | {
     "uninterp",
     "verifier",
 }
-_CLAUSES = "requires|ensures|returns|invariant|invariant_except_break|decreases|no_unwind"
-_REQUIRES = re.compile(rf"\brequires\b(.*?)(?=\b(?:{_CLAUSES})\b|$)", re.DOTALL)
+_AFTER_ENSURES = {"returns", "decreases", "opens_invariants", "no_unwind"}
+_CLAUSES = _AFTER_ENSURES | {"requires", "recommends", "ensures"}
+_CHEATING = " not allowed with `--no-cheating`"
+_EXTERNAL = "`external_body`"
+_UNREACHED = "postcondition not satisfied"
+_FINISHED = "error: aborting due to"
 _ERROR = re.compile(r"^error(?:\[\w+\])?: (.+)\n\s*--> (.+?):(\d+):\d+", re.MULTILINE)
 _REPORT = re.compile(r"^(?:error|note).*(?:\n(?!error|note|warning).*)*", re.MULTILINE)
 _TRUSTED = Assumption(
@@ -57,12 +64,35 @@ class _Function:
     """A function together with the attributes and comments above it."""
 
     node: Node
-    start: int
-    attributes: str
+    above: list[Node]
+
+    @property
+    def start(self) -> int:
+        return self.above[0].start_byte if self.above else self.node.start_byte
 
     @property
     def end(self) -> int:
         return self.node.end_byte
+
+    @property
+    def contract(self) -> Node | None:
+        return next((node for node in self.above if _is_annotation(node)), None)
+
+    @property
+    def clauses(self) -> list[Node]:
+        """The words that start a clause of the contract. After a dot, such a word is a name."""
+        words = self.contract.named_children[0].children[-1].children if self.contract else []
+        return [
+            word
+            for before, word in pairwise(words)
+            if word.type == "identifier"
+            and text_of(word) in _CLAUSES
+            and before.type not in (".", "::")
+        ]
+
+    @property
+    def tokens(self) -> list[str]:
+        return [token for node in [*self.above, self.node] for token in _tokens(node)]
 
 
 class Verus(Engine):
@@ -79,7 +109,7 @@ class Verus(Engine):
 
     async def _verify(self, task: Task) -> Evidence:
         merged = _merge(task) if task.specification else task.sources[task.unit.path]
-        assumptions = [*_preconditions(merged, task), *_trusted_code(merged), _TRUSTED]
+        assumptions = [*_preconditions(merged, task), _TRUSTED]
         root = _crate_root(task.unit.path, task.sources)
         files = {**task.sources, task.unit.path: merged}
         if task.specification:
@@ -87,7 +117,7 @@ class Verus(Engine):
             files[root] = _HEADER + files[root]
         edition = _edition(root, task.sources)
         script = (
-            f"verus --crate-type=lib --edition={edition} {root}"
+            f"verus --crate-type=lib --edition={edition} {_quoted(root)}"
             " --output-json --expand-errors --multiple-errors 5"
         )
         execution = await self._sandbox.run(self.image, files, script, task.timeout)
@@ -100,18 +130,11 @@ class Verus(Engine):
         if claims := sorted(_words(merged) & _UNPROVED_CLAIMS):
             reason = f"The proof relies on something unproved: {', '.join(claims)}."
             return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
-        # A contradiction in the preconditions would let the engine prove anything, even this.
-        canary = {**files, task.unit.path: _with_canary(files[task.unit.path], task)}
-        execution = await self._sandbox.run(self.image, canary, script, task.timeout)
-        results = _results(execution)
-        if results.get("errors"):
-            return evidence
-        reason = (
-            "The proof is vacuous. No input satisfies the preconditions."
-            if results.get("success")
-            else "The proof may be vacuous. Verus could not examine the preconditions."
-        )
-        return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+        text, line = _with_canary(files[task.unit.path], task)
+        canary = {**files, task.unit.path: text}
+        strict = f"{script} --no-cheating"
+        execution = await self._sandbox.run(self.image, canary, strict, task.timeout)
+        return _confirm(evidence, execution, Location(path=task.unit.path, line=line))
 
 
 def _merge(task: Task) -> str:
@@ -121,10 +144,11 @@ def _merge(task: Task) -> str:
     specified = _functions(task.specification)
     if task.unit.name not in specified:
         raise SpecificationError(f"Repeat `{task.unit.name}` with a `#[verus_spec]` attribute.")
-    attributes = specified[task.unit.name].attributes
-    if "verus_spec" not in attributes:
+    target = specified[task.unit.name]
+    if target.contract is None:
         raise SpecificationError(f"`{task.unit.name}` has no `#[verus_spec]` attribute.")
-    if task.concern in (Concern.CORRECTNESS, Concern.LOGIC) and "ensures" not in attributes:
+    promised = any(text_of(word) == "ensures" for word in target.clauses)
+    if task.concern in (Concern.CORRECTNESS, Concern.LOGIC) and not promised:
         raise SpecificationError("A correctness property needs an `ensures` clause.")
     ghosts = list(_ghosts(task.specification))
     if used := sorted(_words(task.specification) & _FORBIDDEN):
@@ -134,7 +158,7 @@ def _merge(task: Task) -> str:
     for name, function in specified.items():
         if name not in source:
             raise SpecificationError(f"{task.unit.path} does not define `{name}`.")
-        if list(_tokens(function.node)) != list(_tokens(source[name].node)):
+        if function.tokens != source[name].tokens:
             raise SpecificationError(f"The code of `{name}` differs from the source.")
         place = source[name]
         replacements.append((place.start, place.end, text[function.start : function.end]))
@@ -167,12 +191,13 @@ def _functions(text: str) -> dict[str, _Function]:
     for node in walk(parse(text, Language.RUST)):
         if node.type != "function_item":
             continue
-        attributes, start, sibling = "", node.start_byte, node.prev_named_sibling
+        above: list[Node] = []
+        sibling = node.prev_named_sibling
         while sibling is not None and sibling.type in _DECORATIONS:
-            attributes, start = text_of(sibling) + attributes, sibling.start_byte
+            above.insert(0, sibling)
             sibling = sibling.prev_named_sibling
         name = qualified_name(node, text_of(node.child_by_field_name("name")))
-        found[name] = _Function(node, start, attributes)
+        found[name] = _Function(node, above)
     return found
 
 
@@ -195,13 +220,21 @@ def _ghosts(specification: str) -> Iterator[str]:
 
 
 def _tokens(node: Node) -> Iterator[str]:
-    """Yields the tokens of executable code, skipping comments and annotations."""
-    if node.type in _DECORATIONS or _is_ghost(node):
+    """Yields the tokens of executable code, skipping comments and the annotations of Verus.
+
+    Any other attribute is code, because one such as `#[cfg(any())]` removes what follows it.
+    """
+    if node.type in _COMMENTS or _is_annotation(node) or _is_ghost(node):
         return
     if node.child_count == 0:
         yield text_of(node)
     for child in node.children:
         yield from _tokens(child)
+
+
+def _is_annotation(node: Node) -> bool:
+    attribute = node.named_child(0) if node.type == "attribute_item" else None
+    return attribute is not None and text_of(attribute.named_child(0)) == "verus_spec"
 
 
 def _is_ghost(node: Node) -> bool:
@@ -213,15 +246,21 @@ def _is_ghost(node: Node) -> bool:
 
 
 def _words(text: str) -> set[str]:
+    """Returns the names in use. `r#admit` is another spelling of `admit`."""
     nodes = walk(parse(text, Language.RUST))
-    return {text_of(node) for node in nodes if node.type == "identifier"}
+    return {text_of(node).removeprefix("r#") for node in nodes if node.type == "identifier"}
 
 
 def _preconditions(text: str, task: Task) -> Iterator[Assumption]:
     function = _functions(text).get(task.unit.name)
-    clauses = _REQUIRES.findall(function.attributes.rstrip(")]")) if function else []
-    for clause in clauses:
-        for condition in _split(clause):
+    clauses = function.clauses if function else []
+    data = text.encode()
+    for number, word in enumerate(clauses):
+        if text_of(word) != "requires" or word.parent is None:
+            continue
+        following = clauses[number + 1 :]
+        end = following[0].start_byte if following else word.parent.end_byte - 1
+        for condition in _split(data[word.end_byte : end].decode()):
             yield Assumption(kind="precondition", condition=condition, reason="requires clause")
 
 
@@ -241,19 +280,60 @@ def _split(clause: str) -> Iterator[str]:
         yield " ".join(current.split())
 
 
-def _trusted_code(text: str) -> Iterator[Assumption]:
-    if _words(text) & {"assume_specification", "external_body"}:
-        condition = "Functions marked as external in the sources meet their contracts"
-        yield Assumption(kind="stub", condition=condition, reason="Not proved by the engine")
+def _with_canary(text: str, task: Task) -> tuple[str, int]:
+    """Makes the target promise `false`, which Verus can only prove if no call ever returns.
 
-
-def _with_canary(text: str, task: Task) -> str:
-    body = _functions(text)[task.unit.name].node.child_by_field_name("body")
-    if body is None:
-        raise SpecificationError(f"`{task.unit.name}` has no body.")
+    That is the case when the preconditions contradict each other, and also when something in the
+    body does, which a canary at the start of the body would not notice. Returns the text and the
+    line of the promise.
+    """
+    function = _functions(text)[task.unit.name]
+    if function.contract is None:
+        raise SpecificationError(f"`{task.unit.name}` has no `#[verus_spec]` attribute.")
+    attribute = function.contract.named_children[0]
+    clauses = function.clauses
+    promised = next((word for word in clauses if text_of(word) == "ensures"), None)
+    later = next((word for word in clauses if text_of(word) in _AFTER_ENSURES), None)
+    if promised is not None:
+        position, canary = promised.end_byte, b" false,"
+    elif attribute.named_child_count == 1:
+        position, canary = attribute.end_byte, b"(ensures false)"
+    else:
+        position = later.start_byte if later is not None else attribute.end_byte - 1
+        canary = b" ensures false "
     data = text.encode()
-    position = body.start_byte + 1
-    return (data[:position] + b" proof! { assert(false); } " + data[position:]).decode()
+    return (data[:position] + canary + data[position:]).decode(), data.count(b"\n", 0, position) + 1
+
+
+def _confirm(evidence: Evidence, execution: Execution, canary: Location) -> Evidence:
+    """Decides whether a proof stands, from a run with the canary in which Verus refuses whatever
+    is taken on trust. Names cannot tell, because `assume` can be imported under another one."""
+    problems = [(match[1], _location(match)) for match in _ERROR.finditer(execution.stderr)]
+    trusted = [
+        (text.removesuffix(_CHEATING), place) for text, place in problems if _CHEATING in text
+    ]
+    if unproved := [(text, place) for text, place in trusted if not text.startswith(_EXTERNAL)]:
+        text, place = unproved[0]
+        reason = f"The proof relies on something unproved: {text} at {place.path}:{place.line}."
+        return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+    if (_UNREACHED, canary) in problems:
+        condition = "Functions marked as external in the sources meet their contracts"
+        stub = Assumption(kind="stub", condition=condition, reason="Not proved by the engine")
+        assumptions = [*evidence.assumptions, *([stub] if trusted else [])]
+        return evidence.model_copy(update={"assumptions": assumptions})
+    # Verus checks every function even after it has named what is taken on trust.
+    complete = _FINISHED in execution.stderr and len(trusted) == len(problems)
+    reason = (
+        "The proof is vacuous. No call satisfies the preconditions and returns."
+        if complete or _results(execution).get("success")
+        else "The proof may be vacuous. Verus could not examine the preconditions."
+    )
+    return evidence.model_copy(update={"verdict": Verdict.INCONCLUSIVE, "reason": reason})
+
+
+def _quoted(path: str) -> str:
+    """Quotes a path for the shell. A leading dash would otherwise read as an option."""
+    return shlex.quote(f"./{path}" if path.startswith("-") else path)
 
 
 def _crate_root(path: str, sources: Mapping[str, str]) -> str:
@@ -327,4 +407,4 @@ def _interpret(execution: Execution, assumptions: list[Assumption], task: Task) 
 
 
 def _location(match: re.Match[str]) -> Location:
-    return Location(path=match[2], line=int(match[3]))
+    return Location(path=str(PurePosixPath(match[2])), line=int(match[3]))
