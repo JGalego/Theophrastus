@@ -59,6 +59,49 @@ async def test_withdraws_a_vacuous_pass(verify: Verify) -> None:
     contradiction = TAKE.replace("tokens <= bucket.capacity", "tokens > 1 && bucket.tokens < 1")
     evidence = await verify("kani", ("token_bucket.rs", "TokenBucket::take"), contradiction)
     assert evidence.verdict is Verdict.INCONCLUSIVE
+    assert "never runs the target" in evidence.reason
+
+
+async def test_blames_the_specification_for_an_overflow_of_its_own(verify: Verify) -> None:
+    careless = TAKE.replace("bucket.available();", "bucket.available() + bucket.capacity;")
+    evidence = await verify("kani", ("token_bucket.rs", "TokenBucket::take"), careless)
+    assert evidence.verdict is Verdict.ERROR
+    assert evidence.reason == (
+        "The specification itself is faulty: attempt to add with overflow at specification:4."
+    )
+    assert evidence.counterexample is None
+
+
+@pytest.mark.parametrize(
+    ("assumed", "verdict"),
+    [
+        ("bucket.tokens <= bucket.capacity", Verdict.BOUNDED_PASS),
+        ("bucket.tokens > 1 && bucket.tokens < 1", Verdict.INCONCLUSIVE),
+    ],
+)
+async def test_a_proof_from_the_sources_counts_only_if_it_reaches_its_end(
+    verify: Verify, assumed: str, verdict: Verdict
+) -> None:
+    proof = f"""
+#[cfg(kani)]
+#[kani::proof]
+fn never_overdraws() {{
+    let mut bucket = TokenBucket {{ capacity: kani::any(), tokens: kani::any() }};
+    kani::assume({assumed});
+    bucket.take(kani::any());
+    assert!(bucket.tokens <= bucket.capacity);
+}}
+"""
+    sources = {"token_bucket.rs": example("rust/token_bucket.rs") + proof}
+    evidence = await verify("kani", ("token_bucket.rs", "never_overdraws"), "", replace=sources)
+    assert evidence.verdict is verdict
+
+
+async def test_verifies_a_file_in_a_folder_with_a_space_in_its_name(verify: Verify) -> None:
+    sources = {"my folder/token_bucket.rs": example("rust/token_bucket.rs")}
+    target = ("my folder/token_bucket.rs", "TokenBucket::take")
+    evidence = await verify("kani", target, TAKE, replace=sources)
+    assert evidence.verdict is Verdict.PROVEN
 
 
 async def test_verifies_a_cargo_package_offline(verify: Verify) -> None:
