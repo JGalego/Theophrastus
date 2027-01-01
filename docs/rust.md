@@ -41,3 +41,4 @@ The proof rests on a contract like this one:
 - **Dependencies.** The engines run without network access, so crates that are not part of your sources cannot be fetched.
 - **Concurrency.** Neither engine examines threads here.
 - **The standard library.** Verus relies on its own specifications of it, and the report says so.
+- **Build scripts and macros.** Cargo runs a package's build script and its procedural macros in the container that also produces the verdict. The container protects your machine from them. It does not protect the verdict of a package that was written to deceive.
