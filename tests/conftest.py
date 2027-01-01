@@ -1,8 +1,10 @@
+import sys
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
 import pytest
 
+from theophrastus import cli
 from theophrastus.analysis import CodeMap
 from theophrastus.domain import Concern, Evidence, Target
 from theophrastus.engines import create_engines
@@ -21,6 +23,7 @@ _FOLDERS = {
 }
 
 type Verify = Callable[..., Awaitable[Evidence]]
+type Command = Callable[..., int]
 
 
 def example(path: str) -> str:
@@ -30,6 +33,19 @@ def example(path: str) -> str:
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+@pytest.fixture
+def local(monkeypatch: pytest.MonkeyPatch) -> Command:
+    """Runs the command line with the given arguments and returns its exit code."""
+
+    def run(*arguments: str) -> int:
+        monkeypatch.setattr(sys, "argv", ["theophrastus", *arguments])
+        with pytest.raises(SystemExit) as exit_:
+            cli.main()
+        return int(exit_.value.code or 0)
+
+    return run
 
 
 @pytest.fixture

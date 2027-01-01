@@ -1,10 +1,9 @@
 """Uses a live server the way people and coding agents do: command line, MCP and CI."""
 
 import socket
-import sys
 import threading
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
 
@@ -12,7 +11,7 @@ import pytest
 import uvicorn
 from mcp import Client as McpClient
 
-from tests.conftest import EXAMPLES
+from tests.conftest import EXAMPLES, Command
 from tests.test_agent import AVERAGE, FAITHFUL, SMALL_READINGS, ScriptedModel, plan
 from theophrastus import cli
 from theophrastus.agent.answers import Diagnosis, Explanation
@@ -29,8 +28,6 @@ pytestmark = pytest.mark.engine
 
 SOURCE = str(EXAMPLES / "c" / "moving_average.c")
 SAFE = "int average(int first, int second) { return (int)(((long)first + second) / 2); }"
-
-type Command = Callable[..., int]
 
 
 @pytest.fixture
@@ -65,17 +62,6 @@ def server(tmp_path: Path) -> Iterator[str]:
     yield f"http://127.0.0.1:{port}"
     running[0].should_exit = True
     thread.join()
-
-
-@pytest.fixture
-def local(monkeypatch: pytest.MonkeyPatch) -> Command:
-    def run(*arguments: str) -> int:
-        monkeypatch.setattr(sys, "argv", ["theophrastus", *arguments])
-        with pytest.raises(SystemExit) as exit_:
-            cli.main()
-        return int(exit_.value.code or 0)
-
-    return run
 
 
 @pytest.fixture

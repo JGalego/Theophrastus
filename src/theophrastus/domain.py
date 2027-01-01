@@ -5,9 +5,10 @@ property holds attempts, and each attempt holds the evidence an engine produced.
 ever computed by an engine adapter from that engine's output.
 """
 
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, computed_field
@@ -44,6 +45,28 @@ VERDICT_EMOJI = {
 
 PASSES = {Verdict.PROVEN, Verdict.BOUNDED_PASS}
 CONCLUSIVE = PASSES | {Verdict.COUNTEREXAMPLE}
+_NOT_TEXT = re.compile("[\ud800-\udfff]")
+
+
+def meets(verdict: Verdict | None, expected: Verdict) -> bool:
+    """A proof also satisfies an expected bounded pass, but never the other way round."""
+    if expected is Verdict.BOUNDED_PASS:
+        return verdict in PASSES
+    return verdict is expected
+
+
+def readable[T](value: T) -> T:
+    """Replaces bytes that are not text, in a string or in all that a list or a mapping holds.
+
+    Sources may contain them, but a report cannot.
+    """
+    if isinstance(value, str):
+        return cast("T", _NOT_TEXT.sub("\ufffd", value))
+    if isinstance(value, list):
+        return cast("T", [readable(item) for item in value])
+    if isinstance(value, dict):
+        return cast("T", {readable(key): readable(item) for key, item in value.items()})
+    return value
 
 
 class Language(StrEnum):
@@ -204,22 +227,38 @@ class Property(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def verdict(self) -> Verdict | None:
-        return self.decisive.evidence.verdict if self.decisive else None
+        """What the evidence supports. A property that is not settled yet has none, because a
+        later attempt can still overturn an earlier one."""
+        decisive = self.decisive
+        return decisive.evidence.verdict if decisive and self.status == "done" else None
+
+    @property
+    def overruled(self) -> list[Attempt]:
+        """The counterexamples that came before a pass.
+
+        Only a model judged their specifications wrong, so a reader has to hear of them.
+        """
+        if self.decisive is None or self.verdict not in PASSES:
+            return []
+        earlier = self.attempts[: self.attempts.index(self.decisive)]
+        return [a for a in earlier if a.evidence.verdict is Verdict.COUNTEREXAMPLE]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def earlier_violation(self) -> str:
+        """What the last specification before a pass violated, or nothing."""
+        return self.overruled[-1].evidence.reason if self.overruled else ""
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def added_restrictions(self) -> list[Assumption]:
         """What a pass assumes that an earlier, violated specification did not."""
-        if self.decisive is None or self.verdict not in PASSES:
-            return []
         violated = [
             {assumption.condition for assumption in attempt.evidence.assumptions}
-            for attempt in self.attempts[: self.attempts.index(self.decisive)]
-            if attempt.evidence.verdict is Verdict.COUNTEREXAMPLE
+            for attempt in self.overruled
         ]
-        if not violated:
-            return []
-        return [a for a in self.decisive.evidence.assumptions if a.condition not in violated[-1]]
+        assumptions = self.decisive.evidence.assumptions if self.decisive else []
+        return [a for a in assumptions if any(a.condition not in known for known in violated)]
 
 
 class Question(BaseModel):

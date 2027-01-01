@@ -5,19 +5,10 @@ import tomllib
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from theophrastus.analysis import CodeMap
-from theophrastus.domain import (
-    PASSES,
-    Attempt,
-    Concern,
-    Property,
-    Run,
-    RunStatus,
-    Target,
-    Verdict,
-)
+from theophrastus.domain import Attempt, Concern, Property, Target, Verdict
 from theophrastus.engines import create_engines
 from theophrastus.engines.base import Engine, Task
 from theophrastus.local import read_directory
@@ -40,7 +31,8 @@ class Entry(BaseModel):
 
 
 class Manifest(BaseModel):
-    property: list[Entry]
+    # A manifest that checks nothing would pass whatever the code does.
+    property: list[Entry] = Field(min_length=1)
 
 
 def load(path: Path) -> Manifest:
@@ -48,13 +40,6 @@ def load(path: Path) -> Manifest:
         return Manifest.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
     except (OSError, tomllib.TOMLDecodeError, ValidationError) as error:
         raise ManifestError(f"{path} cannot be used. {error}") from error
-
-
-def meets(verdict: Verdict | None, expected: Verdict) -> bool:
-    """A proof also satisfies an expected bounded pass, but never the other way round."""
-    if expected is Verdict.BOUNDED_PASS:
-        return verdict in PASSES
-    return verdict is expected
 
 
 async def repeat(manifest: Path, settings: Settings) -> AsyncIterator[tuple[Property, Entry]]:
@@ -70,17 +55,6 @@ async def repeat(manifest: Path, settings: Settings) -> AsyncIterator[tuple[Prop
     ]
     for entry, check in zip(entries, checks, strict=True):
         yield await check, entry
-
-
-def as_run(results: list[Property], root: Path) -> Run:
-    """Wraps results in a run, so that they share the report formats."""
-    return Run(
-        project_id="",
-        snapshot=read_directory(root).digest,
-        objective="Repeat the specifications of the manifest.",
-        status=RunStatus.COMPLETED,
-        properties=results,
-    )
 
 
 async def _check(

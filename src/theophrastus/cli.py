@@ -12,7 +12,7 @@ import uvicorn
 from theophrastus import __version__, ci, report
 from theophrastus.analysis import CodeMap
 from theophrastus.api import create_app
-from theophrastus.client import DEFAULT_URL, Client, ClientError
+from theophrastus.client import Client, ClientError
 from theophrastus.domain import (
     PASSES,
     Concern,
@@ -22,6 +22,7 @@ from theophrastus.domain import (
     RunStatus,
     Target,
     Verdict,
+    meets,
 )
 from theophrastus.engines import create_engines
 from theophrastus.engines.base import Task
@@ -44,7 +45,7 @@ def main() -> None:
     arguments = _parser().parse_args()
     try:
         sys.exit(arguments.command(arguments))
-    except (ClientError, SourceError, SandboxError, ci.ManifestError) as error:
+    except (ClientError, SourceError, SandboxError, ci.ManifestError, OSError, ValueError) as error:
         print(f"theophrastus: {error}", file=sys.stderr)
         sys.exit(FAILURE)
     except KeyboardInterrupt:
@@ -60,11 +61,12 @@ def _serve(arguments: Arguments) -> int:
 async def _verify(client: Client, arguments: Arguments) -> int:
     path: str = arguments.path
     documents = {file.name: file.read_text(encoding="utf-8") for file in arguments.document}
+    name: str = arguments.name or ""
     if path.startswith("https://"):
-        run = await client.start(arguments.objective, github=path, documents=documents)
+        run = await client.start(arguments.objective, name=name, github=path, documents=documents)
     else:
         sources = read_directory(Path(path))
-        name = arguments.name or Path(path).resolve().name
+        name = name or Path(path).resolve().name
         run = await client.start(arguments.objective, sources, name=name, documents=documents)
     return await _started(client, run, arguments)
 
@@ -91,7 +93,9 @@ async def _follow(client: Client, run_id: str) -> int:
     _print_run(run)
     if run.status is not RunStatus.COMPLETED:
         return FAILURE
-    return SUCCESS if all(p.verdict in PASSES for p in run.properties) else UNSATISFIED
+    # A run that verified nothing has not shown that anything holds.
+    passed = bool(run.properties) and all(p.verdict in PASSES for p in run.properties)
+    return SUCCESS if passed else UNSATISFIED
 
 
 async def _show(client: Client, arguments: Arguments) -> int:
@@ -182,19 +186,18 @@ async def _ci(arguments: Arguments) -> int:
     settings = Settings()
     manifest: Path = arguments.manifest
     results: list[Property] = []
-    satisfied = True
+    expected: list[Verdict] = []
+    code = SUCCESS
     async for item, entry in ci.repeat(manifest, settings):
         results.append(item)
-        met = ci.meets(item.verdict, entry.expect)
-        satisfied &= met
+        expected.append(entry.expect)
         _print_property(item)
-        if not met:
+        if not meets(item.verdict, entry.expect):
             print(f"    Expected {report.label(entry.expect)}.")
+            code = max(code, FAILURE if item.verdict is Verdict.ERROR else UNSATISFIED)
     if arguments.junit:
-        arguments.junit.write_text(
-            report.junit(ci.as_run(results, manifest.parent)), encoding="utf-8"
-        )
-    return SUCCESS if satisfied else UNSATISFIED
+        arguments.junit.write_text(report.junit(results, expected), encoding="utf-8")
+    return code
 
 
 async def _engines(arguments: Arguments) -> int:
@@ -214,8 +217,8 @@ async def _engines(arguments: Arguments) -> int:
 
 def _print_run(run: Run) -> None:
     print(f"\n{report.summary(run)}")
-    if run.error:
-        print(run.error)
+    if unfinished := report.state(run):
+        print(unfinished)
     for item in run.properties:
         _print_property(item)
     for number, question in enumerate(run.questions, 1):
@@ -230,8 +233,11 @@ def _print_property(item: Property) -> None:
     )
     if item.decisive:
         _print_evidence(item.decisive.evidence, "    ", heading=False)
+    if item.earlier_violation:
+        print(f"    An earlier specification was violated: {item.earlier_violation}")
+        print("    The model judged that specification wrong. Compare the two in the report.")
     for assumption in item.added_restrictions:
-        print(f"    Violated without: {assumption.condition}")
+        print(f"    Added after the violation: {assumption.condition}")
     if item.fix:
         print(f"    A correction passes the same specification: {item.fix.explanation}")
 
@@ -272,8 +278,11 @@ def _parser() -> argparse.ArgumentParser:
         description="Verifies code formally with open-source engines and a model you host.",
         epilog="Exit codes: 0 everything passed, 1 something did not pass, 2 the run failed.",
     )
+    defaults = Settings()
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--server", default=DEFAULT_URL, help="address of the server")
+    parser.add_argument(
+        "--server", default=f"http://127.0.0.1:{defaults.port}", help="address of the server"
+    )
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
 
     def add(
@@ -283,7 +292,6 @@ def _parser() -> argparse.ArgumentParser:
         added.set_defaults(command=command)
         return added
 
-    defaults = Settings()
     serve = add("serve", "start the server and the web application", _serve)
     serve.add_argument("--host", default=defaults.host)
     serve.add_argument("--port", type=int, default=defaults.port)
@@ -330,7 +338,9 @@ def _parser() -> argparse.ArgumentParser:
     names = [engine.name for engine in create_engines(Sandbox(defaults)).values()]
     engines = add("engines", "list, build or explain engines", lambda a: asyncio.run(_engines(a)))
     engines.add_argument("action", choices=["list", "build", "guide"])
-    engines.add_argument("names", nargs="*", metavar="ENGINE", help="all if left out")
+    engines.add_argument(
+        "names", nargs="*", choices=names, metavar="ENGINE", help="all if left out"
+    )
 
     check = add(
         "check", "run one engine on your own specification", lambda a: asyncio.run(_check(a))
@@ -339,7 +349,9 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("file", type=Path, help="file that defines the target")
     check.add_argument("symbol", help="function or module to verify")
     check.add_argument("specification", type=Path, nargs="?", help="left out if in the sources")
-    check.add_argument("--project", type=Path, default=Path(), help="root of the sources")
+    check.add_argument(
+        "--project", type=Path, default=Path(), help="root of the sources, here if left out"
+    )
     check.add_argument("--concern", choices=list(Concern), default=Concern.CORRECTNESS)
     check.add_argument("--json", action="store_true")
 
