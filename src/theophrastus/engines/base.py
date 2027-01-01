@@ -10,7 +10,15 @@ from pathlib import Path
 from typing import ClassVar
 
 from theophrastus.analysis import CodeMap, Unit
-from theophrastus.domain import Assumption, Concern, Evidence, Language, Target, Verdict
+from theophrastus.domain import (
+    Assumption,
+    Concern,
+    Evidence,
+    Language,
+    Target,
+    Verdict,
+    readable,
+)
 from theophrastus.sandbox import Sandbox, SandboxError
 
 
@@ -99,7 +107,7 @@ class Engine(ABC):
             reason = f"{self.title} reported success without checking anything."
             evidence = evidence.model_copy(update={"verdict": Verdict.ERROR, "reason": reason})
         image = f"{self.image}@{image_id}" if image_id else ""
-        return evidence.model_copy(update={"image": image})
+        return Evidence.model_validate(readable({**evidence.model_dump(), "image": image}))
 
     @abstractmethod
     async def _verify(self, task: Task) -> Evidence: ...

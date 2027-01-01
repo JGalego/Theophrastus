@@ -30,6 +30,10 @@ class NotFoundError(Exception):
     """The requested project, run or engine does not exist."""
 
 
+class ConflictError(Exception):
+    """The request does not fit the state of a run."""
+
+
 @dataclass(frozen=True)
 class Submission:
     """What a user hands in to start a run."""
@@ -128,7 +132,7 @@ class Service:
         """Records the user's answer. It takes effect in the next run of the project."""
         run = self.run(run_id)
         if run.status in _ACTIVE:
-            raise ValueError("Questions can be answered once the run has finished.")
+            raise ConflictError("Questions can be answered once the run has finished.")
         if not 0 <= number < len(run.questions):
             raise NotFoundError("The question does not exist.")
         run.questions[number].answer = answer
@@ -144,7 +148,10 @@ class Service:
         """Yields the events of a run as they happen and ends when the run does."""
         while True:
             changed = self._changed[run_id]
-            active = self.run(run_id).status in _ACTIVE
+            run = self.store.run(run_id)
+            if run is None:
+                return  # Its project was deleted meanwhile.
+            active = run.status in _ACTIVE
             for event in self.store.events(run_id, after):
                 after = event.sequence
                 yield event
@@ -164,7 +171,7 @@ class Service:
         """Runs one engine on a specification somebody else wrote. No model is involved."""
         task = Task(
             sources=sources,
-            code=CodeMap(sources),
+            code=await asyncio.to_thread(CodeMap, sources),
             target=target,
             concern=concern,
             specification=specification,
@@ -175,19 +182,39 @@ class Service:
     async def _work(self) -> None:
         while True:
             run_id = await self._queue.get()
-            run = self.store.run(run_id)
-            if run is None or run.status is not RunStatus.QUEUED:
-                continue
-            task = asyncio.create_task(self._execute(run))
-            self._active[run_id] = task
             try:
-                await asyncio.wait([task])
-            except asyncio.CancelledError:
-                task.cancel()
-                await asyncio.wait([task])
-                raise
-            finally:
-                del self._active[run_id]
+                await self._carry_out(run_id)
+            except Exception:
+                # A run that cannot even be ended must not keep the next ones from starting.
+                _log.exception("Run %s was abandoned", run_id)
+
+    async def _carry_out(self, run_id: str) -> None:
+        run = self.store.run(run_id)
+        if run is None or run.status is not RunStatus.QUEUED:
+            return
+        task = asyncio.create_task(self._execute(run))
+        self._active[run_id] = task
+        try:
+            await asyncio.wait([task])
+        except asyncio.CancelledError:
+            task.cancel()
+            await asyncio.wait([task])
+            raise
+        finally:
+            del self._active[run_id]
+            self._end(run_id, task)
+
+    def _end(self, run_id: str, task: asyncio.Task[None]) -> None:
+        """Ends a run whose task stopped before it could say how."""
+        run = self.store.run(run_id)
+        if run is None or run.status not in _ACTIVE:
+            return
+        if task.cancelled():
+            self._finish(run, RunStatus.CANCELLED)
+        else:
+            _log.error("Run %s stopped without a result", run_id, exc_info=task.exception())
+            run.error = "Theophrastus failed unexpectedly."
+            self._finish(run, RunStatus.FAILED)
 
     async def _execute(self, run: Run) -> None:
         def report(message: str, property_id: str | None) -> None:
@@ -198,8 +225,12 @@ class Service:
         previous = self.store.run(run.previous_id) if run.previous_id else None
         tools = Tools(model=self.model, engines=self.engines, settings=self._settings)
         sources = self.store.snapshot(run.snapshot)
-        investigation = Investigation(run, sources, previous, tools, report)
+        investigation = None
         try:
+            # Parsing a large project takes a while, and the server has to answer meanwhile.
+            investigation = await asyncio.to_thread(
+                Investigation, run, sources, previous, tools, report
+            )
             await investigation.conduct()
             status = RunStatus.COMPLETED
         except asyncio.CancelledError:
@@ -210,8 +241,10 @@ class Service:
             _log.exception("Run %s failed", run.id)
             run.error = f"Theophrastus failed unexpectedly. {type(error).__name__}: {error}"
             status = RunStatus.FAILED
-        self.store.save_snapshot(investigation.sources)
-        run.snapshot = investigation.sources.digest
+        if investigation is not None:
+            sources = investigation.sources
+        self.store.save_snapshot(sources)
+        run.snapshot = sources.digest
         self._finish(run, status)
 
     def _finish(self, run: Run, status: RunStatus) -> None:
@@ -219,7 +252,8 @@ class Service:
         run.finished_at = datetime.now(UTC)
         for item in run.properties:
             if item.status == "running":
-                item.status = "done"
+                # The attempts so far could still have been overturned, so they settle nothing.
+                item.status = "pending"
         self.store.save_run(run)
         self._announce(run.id, run.error or f"The run {_OUTCOMES[status]}.")
 

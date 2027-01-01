@@ -26,6 +26,7 @@ tar --create --directory /tmp/out .
 _ISOLATION = (
     "--rm",
     "--interactive",
+    "--pull=never",
     "--network=none",
     "--read-only",
     "--cap-drop=ALL",
@@ -40,6 +41,7 @@ _ISOLATION = (
 _PLATFORM = "--platform=linux/amd64"
 _MAX_OUTPUT = 256 * 1024 * 1024
 _STARTUP_ALLOWANCE = 60
+_TIMED_OUT, _KILLED = 124, 137
 
 
 class SandboxError(Exception):
@@ -98,7 +100,9 @@ class Sandbox:
             raise SandboxError(errors.decode(errors="replace").strip() or "The container failed.")
         results = _unpack(output)
         status = int(results.pop("status"))
-        return Execution(status, results, elapsed, status != 0 and elapsed >= seconds)
+        # `timeout` says when it ended the script. Out of memory also kills, but sooner.
+        timed_out = status == _TIMED_OUT or (status == _KILLED and elapsed >= seconds)
+        return Execution(status, results, elapsed, timed_out)
 
     async def image_id(self, image: str) -> str:
         """Returns the content digest of a local image, or an empty string if it is missing."""

@@ -6,7 +6,7 @@ import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
-from theophrastus.domain import Event, Project, Run
+from theophrastus.domain import Event, Project, Run, readable
 from theophrastus.sources import SourceTree
 
 _SCHEMA = """
@@ -69,7 +69,8 @@ class Store:
         return Run.model_validate_json(row[0]) if row else None
 
     def save_run(self, run: Run) -> None:
-        document = run.model_dump_json()
+        # Names and comments from the sources reach a run, and not all of them are text.
+        document = json.dumps(readable(run.model_dump(mode="json")))
         self._db.execute(
             "INSERT INTO runs VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE "
             "SET document = excluded.document, snapshot = excluded.snapshot",
@@ -85,7 +86,10 @@ class Store:
         query = "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE run_id = ?"
         (sequence,) = self._db.execute(query, (run_id,)).fetchone()
         event = Event(
-            sequence=sequence, at=datetime.now(UTC), message=message, property_id=property_id
+            sequence=sequence,
+            at=datetime.now(UTC),
+            message=readable(message),
+            property_id=property_id,
         )
         self._db.execute(
             "INSERT INTO events VALUES (?, ?, ?)", (run_id, sequence, event.model_dump_json())
