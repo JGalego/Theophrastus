@@ -24,6 +24,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest -m "not engine"
+      # The server image and new installations use a later Python.
+      - run: uv run --isolated --python 3.14 pytest -m "not engine"
 
   engine:
     name: ${{ matrix.engine }}
@@ -71,7 +73,19 @@ jobs:
       - run: uv run theophrastus engines build cbmc
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:app
-      - run: docker build ..
+      - run: docker build --tag theophrastus ..
+      # The server in the image has to reach Docker and run the engine that was built above.
+      - run: |
+          docker run --detach --publish 127.0.0.1:8080:8080 \
+            --volume /var/run/docker.sock:/var/run/docker.sock theophrastus
+          curl --fail --silent --retry 30 --retry-all-errors --retry-delay 1 \
+            --output /dev/null http://127.0.0.1:8080/api/projects
+          curl --fail --silent http://127.0.0.1:8080/api/checks --json '{
+              "sources": {"middle.c": "int middle(int low, int high) { return (low + high) / 2; }"},
+              "target": {"path": "middle.c", "symbol": "middle"},
+              "engine": "cbmc",
+              "specification": "void harness(void) { INPUT(int, low); INPUT(int, high); int result = middle(low, high); CHECK(low <= result || high <= result, \"it lies above one of them\"); }"
+            }' | grep --fixed-strings '"verdict":"counterexample"'
 
   site:
     name: Website
@@ -100,6 +114,11 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run assemble
+      # People run the installer before anything else, so it is tried before it is published.
+      - run: |
+          python3 -m http.server --directory site/public --bind 127.0.0.1 8000 &
+          THEOPHRASTUS_INDEX=http://127.0.0.1:8000/simple/ sh site/public/install.sh
+          "$(uv tool dir --bin)/theophrastus" --version
       - run: npm run build
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
