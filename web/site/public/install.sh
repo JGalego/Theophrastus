@@ -19,7 +19,8 @@ install() {
     echo
     if docker info > /dev/null 2>&1; then
         echo "Building the engine for C."
-        "$(uv tool dir --bin)/theophrastus" engines build cbmc
+        "$(uv tool dir --bin)/theophrastus" engines build cbmc ||
+            echo "The engine was not built. Try again later:  theophrastus engines build cbmc"
     else
         echo "The engines need Docker, which is not running: https://docs.docker.com/get-docker/"
         echo "Then build one:  theophrastus engines build cbmc"

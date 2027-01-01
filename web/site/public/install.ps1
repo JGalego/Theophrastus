@@ -13,6 +13,9 @@ function Install-Theophrastus {
         Write-Host "Installing uv, which manages Python and the program."
         Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
         $env:Path = "$HOME\.local\bin;$env:Path"
+        if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+            throw "uv was installed but cannot be found. Open a new terminal and run this again."
+        }
     }
     uv tool install theophrastus --index $index --force --reinstall-package theophrastus
     if ($LASTEXITCODE) { throw "uv could not install Theophrastus." }
@@ -22,7 +25,10 @@ function Install-Theophrastus {
     if ($docker -and (docker info --format "{{.OSType}}" 2>$null) -eq "linux") {
         Write-Host "Building the engine for C."
         & "$(uv tool dir --bin)\theophrastus" engines build cbmc
-        if ($LASTEXITCODE) { throw "Docker could not build the engine." }
+        if ($LASTEXITCODE) {
+            Write-Host "The engine was not built. Try again later:  theophrastus engines build cbmc"
+            $global:LASTEXITCODE = 0
+        }
     } else {
         Write-Host "The engines need Docker with Linux containers, which is not running: https://docs.docker.com/get-docker/"
         Write-Host "Then build one:  theophrastus engines build cbmc"
