@@ -25,6 +25,41 @@ theophrastus serve
 
 If you point it at a hosted service, your code goes there.
 
+### Several models
+
+You can offer more than one model and choose between them on screen. List them in a file called `models.toml` in the data directory. That is `~/.local/share/theophrastus` unless you moved it. The `Setup` page shows the full path.
+
+Each table is one choice. Its name is what you pick in the interface.
+
+```toml
+default = "local"
+
+[local]
+model = "qwen3.5:4b"
+
+[openai]
+provider = "openai"
+url = "https://api.openai.com/v1"
+model = "gpt-4.1-mini"
+api_key_env = "OPENAI_API_KEY"
+```
+
+These are the keys a table can have.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `model` | | Name of the model |
+| `provider` | `ollama` | `ollama` or `openai` |
+| `url` | `http://localhost:11434` | Address of the server. An `openai` table must have one |
+| `api_key_env` | | Environment variable that holds the key |
+| `api_key` | | The key itself, if you would rather keep it in the file |
+| `context` | as above | Context size in tokens |
+| `thinking` | as above | Reasoning of an Ollama model on or off |
+
+Restart the server after changing the file. A model that you set with `THEOPHRASTUS_MODEL_*` variables joins the list as the default.
+
+A run remembers its model. A follow-up keeps it unless you pick another one. The command line takes the name with `--model`.
+
 ## Investigations
 
 | Variable | Default | Meaning |

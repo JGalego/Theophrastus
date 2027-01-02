@@ -34,7 +34,11 @@ Send either `files` or `github`. Add requirements as plain text with `documents`
 | `POST /api/runs/{id}/cancel` | Stops a run. |
 | `PUT /api/runs/{id}/questions/{number}` | Answers a question. Questions count from 0. |
 | `GET /api/runs/{id}/sources` | Returns the code as it was verified. |
+| `GET /api/runs/{id}/digest` | Returns the answer of a run without what led to it. |
 | `GET /api/runs/{id}/report.md` | Returns the report as Markdown. |
+| `GET /api/runs/{id}/transcript.md` | Returns the answers of a conversation as Markdown. Add `?full=true` for everything behind them. |
+| `GET /api/runs/{id}/exchanges` | Returns every call to a model with its prompt, thinking and reply. |
+| `POST /api/runs/{id}/ask` | Asks a model about the results. The answer is not a verdict. |
 | `GET /api/runs/{id}/bundle.zip` | Returns the evidence as an archive. |
 | `GET /api/engines/{name}/guide` | Explains the notation of an engine. |
 | `POST /api/checks` | Runs one engine on your own specification. |

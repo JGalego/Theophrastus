@@ -1,6 +1,8 @@
 # Reading a report
 
-A report lists every property with its verdict, the assumptions behind it and the evidence. If a run was stopped or failed, the report says so at the top, and a property it had not settled has no verdict.
+A report starts with the answer. A table lists every property with its verdict. Violations come first with the values that cause them and any suggested fix. The technical details are folded away at the end.
+
+If a run was stopped or failed, the report says so at the top. A property it had not settled has no verdict.
 
 ## Verdicts
 
