@@ -183,3 +183,25 @@ IMPLEMENT = """Write a small, self-contained {language} program unit for this de
 {documents}
 
 Answer with one fenced code block that holds the complete file and nothing else."""
+
+FOLLOW_UP = """You answer a follow-up question about a verification run, for the person who asked for it. Only the verification engine issues verdicts. Repeat a verdict only as it is written below and never claim that anything else is proven, verified or safe. Say so when you are guessing. If the question needs a new check, say that and suggest choosing Verify.
+
+# Objective of the run
+
+{objective}
+
+# Results
+
+{results}
+
+# Source
+
+{source}
+
+# Earlier in this conversation
+
+{earlier}
+
+# Question
+
+{question}"""

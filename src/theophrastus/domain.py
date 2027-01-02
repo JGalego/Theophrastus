@@ -283,6 +283,23 @@ class Event(BaseModel):
     property_id: str | None = None
 
 
+class Exchange(BaseModel):
+    """What was sent to the model during or after a run, and everything that came back."""
+
+    sequence: int = 0
+    at: datetime
+    prompt: str
+    thinking: str = ""
+    reply: str
+    seconds: float = 0
+    tokens: int = 0
+    limit: int = 0
+    done: bool = True
+    model: str = ""
+    question: str = ""
+    """What the user asked, if this answers a follow-up. The run itself has no question."""
+
+
 class RunStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -302,6 +319,8 @@ class Run(BaseModel):
     snapshot: str
     objective: str
     model: str = ""
+    choice: str = ""
+    """The name under which the server offered that model."""
     status: RunStatus = RunStatus.QUEUED
     created_at: datetime = Field(default_factory=_now)
     finished_at: datetime | None = None

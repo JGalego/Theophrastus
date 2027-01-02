@@ -4,8 +4,9 @@ import re
 from collections.abc import Iterable, Mapping
 from pathlib import PurePosixPath
 
+from theophrastus.agent.prompts import FOLLOW_UP
 from theophrastus.analysis import CodeMap, Unit
-from theophrastus.domain import Counterexample, Evidence, Run
+from theophrastus.domain import Counterexample, Evidence, Exchange, Property, Run
 
 _CHARACTERS_PER_TOKEN = 3
 _DOCUMENTS = (".adoc", ".md", ".rst", ".txt")
@@ -86,6 +87,48 @@ class Context:
 
 def identifier(unit: Unit) -> str:
     return f"{unit.path}:{unit.name}"
+
+
+def follow_up(
+    run: Run, sources: Mapping[str, str], earlier: Iterable[Exchange], question: str, tokens: int
+) -> str:
+    """Writes the prompt for a question about a finished run, within the limits of the context."""
+    budget = tokens * _CHARACTERS_PER_TOKEN // 4
+    results = [run.understanding, *(_account(item) for item in run.properties)]
+    results += [f"Not verified: {e.subject}. {e.reason}" for e in run.exclusions]
+    results += [
+        f"Question: {q.question} Answer of the user: {q.answer}"
+        if q.answer
+        else f"Open question: {q.question} Assumed: {q.assumption}"
+        for q in run.questions
+    ]
+    if run.error:
+        results.append(f"The run failed: {run.error}")
+    code = "\n\n".join(f"## {path}\n{text}" for path, text in sources.items())
+    talk = "\n\n".join(f"User: {e.question}\nYou: {e.reply}" for e in earlier if e.question)
+    return FOLLOW_UP.format(
+        objective=run.objective,
+        results="\n\n".join(filter(None, results))[:budget] or "None.",
+        source=code[:budget] or "None.",
+        earlier=talk[-budget:] or "Nothing.",
+        question=question,
+    )
+
+
+def _account(item: Property) -> str:
+    """Everything a run found out about one property, as text."""
+    lines = [f"## {item.title}", item.statement, f"Verdict: {item.verdict or 'none'}"]
+    for attempt in item.attempts:
+        evidence = attempt.evidence
+        lines.append(f"{attempt.engine}: {evidence.verdict}. {evidence.reason} {attempt.diagnosis}")
+    if decisive := item.decisive:
+        lines.append(f"Specification:\n{decisive.specification}")
+        if found := decisive.evidence.counterexample:
+            lines += [f"{step.label}: {step.values}" for step in found.steps[-_MAX_STEPS:]]
+        lines += [f"Assumes: {a.condition}" for a in decisive.evidence.assumptions]
+    if item.fix:
+        lines.append(f"Proposed correction: {item.fix.explanation}\n{item.fix.patch}")
+    return "\n".join(lines)
 
 
 def previous_run(run: Run | None) -> str:

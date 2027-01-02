@@ -19,7 +19,7 @@ from theophrastus.agent.answers import (
 from theophrastus.analysis import CodeMap
 from theophrastus.domain import Run, Verdict
 from theophrastus.engines import create_engines
-from theophrastus.models import Model, UnfinishedError
+from theophrastus.models import Heard, Model, UnfinishedError
 from theophrastus.sandbox import Sandbox
 from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
@@ -61,15 +61,18 @@ class ScriptedModel(Model):
     async def _available(self) -> set[str]:
         return {self.name}
 
-    async def _chat(self, messages: list[dict[str, str]], schema: dict[str, object] | None) -> str:
+    async def _chat(
+        self, messages: list[dict[str, str]], schema: dict[str, object] | None, heard: Heard
+    ) -> None:
         self.prompts.append(messages[-1]["content"])
         if schema is None:
             code = self._code.pop(0)
             if code is None:
                 raise UnfinishedError
-            return f"Here it is.\n\n```c\n{code}\n```\n"
+            heard.add("", f"Here it is.\n\n```c\n{code}\n```\n")
+            return
         form = next(form for form in self._answers if form.__name__ == schema["title"])
-        return self._answers[form].pop(0).model_dump_json()
+        heard.add("", self._answers[form].pop(0).model_dump_json())
 
 
 def plan(unit: str, **changes: object) -> Plan:

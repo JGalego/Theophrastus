@@ -63,6 +63,7 @@ class Client:
         github: str = "",
         documents: Mapping[str, str] | None = None,
         previous_id: str = "",
+        model: str = "",
     ) -> Run:
         """Starts a run on the given files, a GitHub repository or an earlier run."""
         form = {
@@ -70,6 +71,7 @@ class Client:
             "name": name,
             "github": github,
             "previous_id": previous_id,
+            "model": model,
         }
         parts = [
             (kind, (path, text.encode(errors="surrogateescape")))

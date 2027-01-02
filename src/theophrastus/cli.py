@@ -83,17 +83,31 @@ async def _verify(client: Client, arguments: Arguments) -> int:
     documents = {file.name: file.read_text(encoding="utf-8") for file in arguments.document}
     name: str = arguments.name or ""
     if path.startswith("https://"):
-        run = await client.start(arguments.objective, name=name, github=path, documents=documents)
+        run = await client.start(
+            arguments.objective,
+            name=name,
+            github=path,
+            documents=documents,
+            model=arguments.model,
+        )
     else:
         sources = read_directory(Path(path))
         name = name or Path(path).resolve().name
-        run = await client.start(arguments.objective, sources, name=name, documents=documents)
+        run = await client.start(
+            arguments.objective,
+            sources,
+            name=name,
+            documents=documents,
+            model=arguments.model,
+        )
     return await _started(client, run, arguments)
 
 
 async def _continue(client: Client, arguments: Arguments) -> int:
     sources = read_directory(arguments.path) if arguments.path else None
-    run = await client.start(arguments.objective, sources, previous_id=arguments.run)
+    run = await client.start(
+        arguments.objective, sources, previous_id=arguments.run, model=arguments.model
+    )
     return await _started(client, run, arguments)
 
 
@@ -323,6 +337,7 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("path", help="local path or https://github.com/OWNER/NAME")
     verify.add_argument("objective", help="what to verify, in your own words")
     verify.add_argument("--name", help="name of the project")
+    verify.add_argument("--model", default="", help="which of the server's models to use")
     verify.add_argument(
         "--document", type=Path, action="append", default=[], help="requirements or specification"
     )
@@ -333,6 +348,7 @@ def _parser() -> argparse.ArgumentParser:
     follow.add_argument("objective")
     follow.add_argument("--path", type=Path, help="submit the sources again after changes")
     follow.add_argument("--detach", action="store_true", help="do not wait for the result")
+    follow.add_argument("--model", default="", help="which of the server's models to use")
 
     show = add("show", "show the results of a run", _remote(_show))
     show.add_argument("run")

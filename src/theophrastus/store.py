@@ -6,7 +6,7 @@ import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
-from theophrastus.domain import Event, Project, Run, readable
+from theophrastus.domain import Event, Exchange, Project, Run, readable
 from theophrastus.sources import SourceTree
 
 _SCHEMA = """
@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 CREATE INDEX IF NOT EXISTS runs_by_project ON runs (project_id, created_at);
 CREATE TABLE IF NOT EXISTS events (
+    run_id TEXT REFERENCES runs(id) ON DELETE CASCADE, sequence INTEGER, document TEXT,
+    PRIMARY KEY (run_id, sequence)
+);
+CREATE TABLE IF NOT EXISTS exchanges (
     run_id TEXT REFERENCES runs(id) ON DELETE CASCADE, sequence INTEGER, document TEXT,
     PRIMARY KEY (run_id, sequence)
 );
@@ -94,6 +98,19 @@ class Store:
         self._db.execute(
             "INSERT INTO events VALUES (?, ?, ?)", (run_id, sequence, event.model_dump_json())
         )
+
+    def exchanges(self, run_id: str) -> list[Exchange]:
+        query = "SELECT document FROM exchanges WHERE run_id = ? ORDER BY sequence"
+        return [Exchange.model_validate_json(d) for (d,) in self._db.execute(query, (run_id,))]
+
+    def add_exchange(self, run_id: str, exchange: Exchange) -> Exchange:
+        """Stores an exchange under the next number of its run."""
+        query = "SELECT COALESCE(MAX(sequence), 0) + 1 FROM exchanges WHERE run_id = ?"
+        (sequence,) = self._db.execute(query, (run_id,)).fetchone()
+        numbered = exchange.model_copy(update={"sequence": sequence})
+        document = json.dumps(readable(numbered.model_dump(mode="json")))
+        self._db.execute("INSERT INTO exchanges VALUES (?, ?, ?)", (run_id, sequence, document))
+        return numbered
 
     def snapshot(self, digest: str) -> SourceTree:
         query = "SELECT files FROM snapshots WHERE digest = ?"

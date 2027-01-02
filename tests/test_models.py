@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel
 
 from theophrastus.agent.answers import Plan
-from theophrastus.models import ModelError, UnfinishedError, create_model
+from theophrastus.models import Call, ModelError, UnfinishedError, create_model, recording
 from theophrastus.settings import Settings
 
 pytestmark = pytest.mark.anyio
@@ -113,3 +113,81 @@ async def test_explains_what_is_wrong_with_the_model_server() -> None:
     assert "does not offer small" in await create_model(OLLAMA, client(other)).problem()
     with pytest.raises(ModelError, match="unreachable"):
         await create_model(OLLAMA, client(offline)).code("Write")
+
+
+async def test_records_the_thinking_and_the_reply_of_every_call() -> None:
+    def reply(_: httpx.Request) -> httpx.Response:
+        message = {"content": "Blue.", "thinking": "Which colour is the sky?"}
+        return httpx.Response(200, json={"message": message})
+
+    calls: list[Call] = []
+    with recording(calls.append):
+        assert await create_model(OLLAMA, client(reply)).reply("Colour?") == "Blue."
+    call = calls[-1]
+    assert [earlier.done for earlier in calls] == [False, False, True]
+    assert (call.prompt, call.thinking, call.reply) == (
+        "Colour?",
+        "Which colour is the sky?",
+        "Blue.",
+    )
+
+
+async def test_records_what_an_unfinished_answer_had_written() -> None:
+    def reply(_: httpx.Request) -> httpx.Response:
+        body = {"message": {"content": "<think>Hmm</think>The sky"}, "done_reason": "length"}
+        return httpx.Response(200, json=body)
+
+    calls: list[Call] = []
+    with recording(calls.append), pytest.raises(UnfinishedError):
+        await create_model(OLLAMA, client(reply)).reply("Colour?")
+    assert calls[-1].thinking == "Hmm"
+    assert calls[-1].reply == "The sky\n\nThe model did not finish its answer."
+
+
+def streamed(lines: list[str], content_type: str) -> httpx.Response:
+    body = "".join(f"{line}\n" for line in lines).encode()
+    return httpx.Response(200, content=body, headers={"content-type": content_type})
+
+
+async def test_reads_an_answer_that_ollama_streams() -> None:
+    parts = [
+        {"message": {"content": "", "thinking": "The "}},
+        {"message": {"content": "", "thinking": "sky."}},
+        {"message": {"content": "Blue."}, "done": True, "done_reason": "stop", "eval_count": 9},
+    ]
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["stream"] is True
+        return streamed([json.dumps(part) for part in parts], "application/x-ndjson")
+
+    calls: list[Call] = []
+    with recording(calls.append):
+        assert await create_model(OLLAMA, client(reply)).reply("Colour?") == "Blue."
+    assert (calls[-1].thinking, calls[-1].reply, calls[-1].tokens) == ("The sky.", "Blue.", 9)
+    assert calls[-1].limit == OLLAMA.model_context // 4
+    # What had arrived by then was already reported while the model was writing.
+    assert (calls[1].thinking, calls[1].done) == ("The", False)
+
+
+async def test_reads_server_sent_events_of_an_openai_compatible_server() -> None:
+    deltas = [{"reasoning_content": "Hm."}, {"content": "Blue"}, {"content": "."}]
+
+    def reply(_: httpx.Request) -> httpx.Response:
+        events = [f"data: {json.dumps({'choices': [{'delta': delta}]})}" for delta in deltas]
+        return streamed([": ping", *events, "data: [DONE]"], "text/event-stream")
+
+    calls: list[Call] = []
+    with recording(calls.append):
+        assert await create_model(OPENAI, client(reply)).reply("Colour?") == "Blue."
+    assert (calls[-1].thinking, calls[-1].reply, calls[-1].tokens) == ("Hm.", "Blue.", 3)
+
+
+async def test_an_error_in_the_middle_of_a_stream_is_reported() -> None:
+    def reply(_: httpx.Request) -> httpx.Response:
+        lines = ['{"message": {"content": "Bl"}}', '{"error": "out of memory"}']
+        return streamed(lines, "application/x-ndjson")
+
+    calls: list[Call] = []
+    with recording(calls.append), pytest.raises(ModelError, match="out of memory"):
+        await create_model(OLLAMA, client(reply)).reply("Colour?")
+    assert calls[-1].reply.startswith("Bl")

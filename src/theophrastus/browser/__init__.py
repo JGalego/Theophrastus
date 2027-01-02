@@ -105,6 +105,8 @@ class _PageModel(OpenAICompatible):
         self._complete = chat
 
     @override
-    async def _post(self, path: str, body: Json, headers: dict[str, str]) -> Json:
-        reply: Json = json.loads(await self._complete(json.dumps(body)))
-        return reply
+    async def _stream(
+        self, path: str, body: Json, headers: dict[str, str], take: Callable[[Json], None]
+    ) -> None:
+        """The page hands back the whole reply at once."""
+        take(json.loads(await self._complete(json.dumps(body))))

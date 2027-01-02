@@ -7,7 +7,16 @@ from xml.etree import ElementTree
 
 from tests.test_domain import settled
 from theophrastus import report
-from theophrastus.domain import Question, Run, RunStatus, Verdict
+from theophrastus.domain import (
+    Counterexample,
+    Evidence,
+    Fix,
+    Question,
+    Run,
+    RunStatus,
+    Step,
+    Verdict,
+)
 
 
 def run_of(*properties: object, **fields: object) -> Run:
@@ -87,3 +96,32 @@ def test_junit_fails_what_falls_short_of_the_expectation() -> None:
     assert cases[0][0].get("message") == "Expected PROVEN. Result 1."
     unexpected = ElementTree.fromstring(report.junit(results))  # noqa: S314
     assert [case[0].tag for case in unexpected] == ["system-out", "system-out", "failure", "error"]
+
+
+def test_says_first_that_it_fails_and_tells_a_shared_fix_once() -> None:
+    first, second = settled((Verdict.COUNTEREXAMPLE, [])), settled((Verdict.COUNTEREXAMPLE, []))
+    for item, title in ((first, "Stays between"), (second, "Never overflows")):
+        item.title = title
+        item.attempts[0].evidence.counterexample = Counterexample(
+            violated="in range",
+            steps=[
+                Step(label="a.c:1", values={"a": "7"}),
+                Step(label="a.c:2", values={"a": "7", "b": "9"}),
+            ],
+            replayed=True,
+        )
+        fixed = Evidence(verdict=Verdict.PROVEN, reason="Holds.")
+        item.fix = Fix(patch="-old\n+new", explanation="Adds safely.", evidence=fixed)
+    text = report.markdown(run_of(first, second), "Averages", "Upload")
+    answer = text.split("<summary>Technical details</summary>")[0]
+    assert "## 🔴 It does not hold." in answer
+    assert "- `a = 7`, `b = 9`" in answer
+    assert answer.count("```diff") == 1
+    assert "**The same change also fixes:**\n\n- **Never overflows**" in answer
+    assert "specification 1" not in answer
+
+
+def test_a_pass_says_under_which_conditions() -> None:
+    text = report.markdown(run_of(settled((Verdict.PROVEN, ["a <= b"]))), "Averages", "Upload")
+    assert "## 🟢 It holds, under the conditions listed." in text
+    assert "Only checked where:\n\n- `a <= b`" in text

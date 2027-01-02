@@ -9,10 +9,22 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from theophrastus.agent import Investigation, Tools
+from theophrastus.agent.context import follow_up
 from theophrastus.analysis import CodeMap
-from theophrastus.domain import Concern, Event, Evidence, Project, Run, RunStatus, Target
+from theophrastus.catalogue import path_of
+from theophrastus.domain import (
+    Concern,
+    Event,
+    Evidence,
+    Exchange,
+    Project,
+    Run,
+    RunStatus,
+    Target,
+)
 from theophrastus.engines.base import Engine, Task
-from theophrastus.models import Model, ModelError
+from theophrastus.models import Call, Model, ModelError, Recorder, recording
+from theophrastus.report import Turn
 from theophrastus.settings import Settings
 from theophrastus.sources import SourceTree
 from theophrastus.store import Store
@@ -44,18 +56,28 @@ class Submission:
     name: str = ""
     documents: Mapping[str, str] = field(default_factory=dict)
     previous_id: str | None = None
+    model: str = ""
+    """The name of a model of the server. Without one, a follow-up keeps that of its run."""
 
 
 class Service:
     def __init__(
-        self, settings: Settings, store: Store, model: Model, engines: Mapping[str, Engine]
+        self,
+        settings: Settings,
+        store: Store,
+        models: Model | Mapping[str, Model],
+        engines: Mapping[str, Engine],
     ) -> None:
+        """`models` are those to choose from, the first one being the default."""
         self.store = store
-        self.model = model
+        self.models = {models.name: models} if isinstance(models, Model) else dict(models)
+        self.models_file = path_of(settings)
         self.engines = engines
         self._settings = settings
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._active: dict[str, asyncio.Task[None]] = {}
+        # Calls that a model is still writing, by run.
+        self._writing: dict[str, dict[int, Exchange]] = {}
         self._changed: dict[str, asyncio.Event] = defaultdict(asyncio.Event)
         self._workers: list[asyncio.Task[None]] = []
 
@@ -92,10 +114,19 @@ class Service:
             raise NotFoundError(f"There is no engine named {name}.")
         return self.engines[name]
 
+    def model(self, choice: str = "") -> tuple[str, Model]:
+        """Returns the chosen model with its name, or the default one if none is chosen."""
+        choice = choice or next(iter(self.models))
+        if choice not in self.models:
+            # Never another model instead, which could send the code somewhere else.
+            raise NotFoundError(f"There is no model named {choice}.")
+        return choice, self.models[choice]
+
     def submit(self, submission: Submission) -> Run:
         """Stores a run and queues it. A follow-up reuses the sources unless new ones are given."""
         previous = self.run(submission.previous_id) if submission.previous_id else None
         documents = dict(submission.documents)
+        choice, model = self.model(submission.model or (previous.choice if previous else ""))
         if previous is None:
             sources = submission.sources or SourceTree({})
             name = submission.name or " ".join(submission.objective.split())[:60]
@@ -112,7 +143,8 @@ class Service:
             snapshot=sources.digest,
             objective=submission.objective,
             documents=documents,
-            model=self.model.name,
+            model=model.name,
+            choice=choice,
         )
         self.store.save_run(run)
         self.store.add_event(run.id, "Queued.")
@@ -138,6 +170,80 @@ class Service:
         run.questions[number].answer = answer
         self.store.save_run(run)
         return run
+
+    def exchanges(self, run_id: str) -> list[Exchange]:
+        """Every call made for a run, ending with those that the model is still writing."""
+        stored = self.store.exchanges(self.run(run_id).id)
+        writing = self._writing.get(run_id, {}).values()
+        after = stored[-1].sequence if stored else 0
+        return stored + [
+            exchange.model_copy(update={"sequence": after + number})
+            for number, exchange in enumerate(writing, 1)
+        ]
+
+    def conversation(self, run_id: str) -> list[Turn]:
+        """Returns a run after all the runs it continues, the first one first."""
+        turns: list[Turn] = []
+        run: Run | None = self.run(run_id)
+        while run is not None:
+            turns.append(Turn(run, self.store.events(run.id), self.exchanges(run.id)))
+            run = self.store.run(run.previous_id) if run.previous_id else None
+        return turns[::-1]
+
+    def _recalled(self, run: Run) -> Run:
+        """Returns the run with what the user answered in the runs before it."""
+        questions = {}
+        for turn in self.conversation(run.id):
+            for question in turn.run.questions:
+                # A later answer replaces an earlier one, and silence replaces nothing.
+                if question.answer or question.question not in questions:
+                    questions[question.question] = question
+        kept = [q for q in questions.values() if q.answer or q in run.questions]
+        return run.model_copy(update={"questions": kept})
+
+    async def ask(self, run_id: str, question: str, choice: str = "") -> Exchange:
+        """Has the model answer a question about a finished run. No verdict comes of it."""
+        run = self.run(run_id)
+        if run.status in _ACTIVE:
+            raise ConflictError("Ask once the run has finished.")
+        _, model = self.model(choice or run.choice)
+        prompt = follow_up(
+            self._recalled(run),
+            self.store.snapshot(run.snapshot),
+            self.store.exchanges(run.id),
+            question,
+            model.context,
+        )
+        with recording(self._recorder(run.id, model.name, question)):
+            await model.reply(prompt)
+        return self.store.exchanges(run.id)[-1]
+
+    def _recorder(self, run_id: str, model: str, question: str = "") -> Recorder:
+        """Returns what keeps the calls that are made for a run, and stores those that ended."""
+
+        def record(call: Call) -> None:
+            writing = self._writing.setdefault(run_id, {})
+            begun = writing.pop(call.key, None) if call.done else writing.get(call.key)
+            exchange = Exchange(
+                at=begun.at if begun else datetime.now(UTC),
+                prompt=call.prompt,
+                thinking=call.thinking,
+                reply=call.reply,
+                seconds=call.seconds,
+                tokens=call.tokens,
+                limit=call.limit,
+                done=call.done,
+                model=model,
+                question=question,
+            )
+            if call.done:
+                self.store.add_exchange(run_id, exchange)
+            else:
+                writing[call.key] = exchange
+            if not writing:
+                del self._writing[run_id]
+
+        return record
 
     async def delete(self, project_id: str) -> None:
         for run in self.store.runs(self.project(project_id).id):
@@ -223,19 +329,24 @@ class Service:
 
         run.status = RunStatus.RUNNING
         previous = self.store.run(run.previous_id) if run.previous_id else None
-        tools = Tools(model=self.model, engines=self.engines, settings=self._settings)
+        previous = self._recalled(previous) if previous else None
         sources = self.store.snapshot(run.snapshot)
         investigation = None
         try:
+            _, model = self.model(run.choice)
+            # The prompts have to fit the model that reads them.
+            settings = self._settings.model_copy(update={"model_context": model.context})
+            tools = Tools(model=model, engines=self.engines, settings=settings)
             # Parsing a large project takes a while, and the server has to answer meanwhile.
             investigation = await asyncio.to_thread(
                 Investigation, run, sources, previous, tools, report
             )
-            await investigation.conduct()
+            with recording(self._recorder(run.id, model.name)):
+                await investigation.conduct()
             status = RunStatus.COMPLETED
         except asyncio.CancelledError:
             status = RunStatus.CANCELLED
-        except ModelError as error:
+        except (ModelError, NotFoundError) as error:
             run.error, status = str(error), RunStatus.FAILED
         except Exception as error:
             _log.exception("Run %s failed", run.id)

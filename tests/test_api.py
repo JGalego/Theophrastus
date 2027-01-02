@@ -22,9 +22,10 @@ from tests.test_report import run_of
 from theophrastus.agent.answers import Diagnosis, Explanation
 from theophrastus.api import create_app
 from theophrastus.client import Client
-from theophrastus.domain import Project, Run, RunStatus, Verdict
+from theophrastus.domain import Project, Question, Run, RunStatus, Verdict
 from theophrastus.engines import create_engines
 from theophrastus.mcp_server import create_mcp_server
+from theophrastus.models import Heard
 from theophrastus.sandbox import Sandbox
 from theophrastus.service import Service
 from theophrastus.settings import Settings
@@ -43,11 +44,13 @@ class StallingModel(ScriptedModel):
         super().__init__([], *answers)
         self.asked = asyncio.Event()
 
-    async def _chat(self, messages: list[dict[str, str]], schema: dict[str, object] | None) -> str:
+    async def _chat(
+        self, messages: list[dict[str, str]], schema: dict[str, object] | None, heard: Heard
+    ) -> None:
         if schema is None:
             self.asked.set()
             await asyncio.Event().wait()
-        return await super()._chat(messages, schema)
+        await super()._chat(messages, schema, heard)
 
 
 @asynccontextmanager
@@ -379,3 +382,72 @@ def test_stores_a_run_whose_sources_hold_bytes_that_are_not_text(tmp_path: Path)
     assert stored is not None
     assert stored.objective == "Check caf\ufffd.c"
     assert event.message == "Found caf\ufffd.c."
+
+
+async def test_answers_a_follow_up_and_keeps_every_call(tmp_path: Path) -> None:
+    model = ScriptedModel(["Because the sum overflows."])
+    store = Store(tmp_path / "db")
+    run = run_of(settled((Verdict.COUNTEREXAMPLE, [])))
+    store.save_project(Project(id=run.project_id, name="average", origin="Upload"))
+    run.status, run.snapshot = RunStatus.COMPLETED, SourceTree({}).digest
+    store.save_snapshot(SourceTree({}))
+    store.save_run(run)
+    store.close()
+    async with serve(tmp_path, model) as client:
+        reply = await client.post(f"/api/runs/{run.id}/ask", json={"question": "Why did it fail?"})
+        assert reply.status_code == 201
+        assert "Because the sum overflows." in reply.json()["reply"]
+        [kept] = (await client.get(f"/api/runs/{run.id}/exchanges")).json()
+        assert kept["question"] == "Why did it fail?"
+        assert "Verdict: counterexample" in kept["prompt"]
+        address = f"/api/runs/{run.id}/transcript.md"
+        copied = (await client.get(address)).text
+        assert "Why did it fail?" in copied
+        assert "not a verdict" in copied
+        assert "COUNTEREXAMPLE" in copied
+        assert "Prompt:" not in copied
+        assert "<details>" not in copied
+        assert "Prompt:" in (await client.get(address, params={"full": True})).text
+
+
+async def test_runs_and_follow_ups_use_the_chosen_model(tmp_path: Path) -> None:
+    first, second = ScriptedModel([]), ScriptedModel([])
+    first.name, second.name = "small", "large"
+    settings = Settings(data_dir=tmp_path)
+    models = {"here": first, "there": second}
+    app = create_app(settings, Service(settings, Store(tmp_path / "db"), models, {}))
+    transport = httpx.ASGITransport(app)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://localhost") as client,
+    ):
+        health = (await client.get("/api/health")).json()
+        assert [(m["id"], m["name"]) for m in health["models"]] == [
+            ("here", "small"),
+            ("there", "large"),
+        ]
+        plain = (await client.post("/api/runs", data={"objective": "a"})).json()
+        assert (plain["choice"], plain["model"]) == ("here", "small")
+        chosen = (await client.post("/api/runs", data={"objective": "b", "model": "there"})).json()
+        assert (chosen["choice"], chosen["model"]) == ("there", "large")
+        follow = {"objective": "c", "previous_id": chosen["id"]}
+        assert (await client.post("/api/runs", data=follow)).json()["choice"] == "there"
+        unknown = await client.post("/api/runs", data={"objective": "d", "model": "gone"})
+        assert unknown.status_code == 404
+
+
+async def test_an_answer_counts_in_later_turns_of_a_conversation(tmp_path: Path) -> None:
+    model = ScriptedModel(["It is assumed."])
+    store = Store(tmp_path / "db")
+    first = run_of(settled((Verdict.COUNTEREXAMPLE, [])))
+    first.status, first.snapshot = RunStatus.COMPLETED, SourceTree({}).digest
+    first.questions = [Question(question="Negative inputs?", assumption="No.", answer="Never.")]
+    later = first.model_copy(update={"id": "later", "previous_id": first.id, "questions": []})
+    store.save_project(Project(id=first.project_id, name="middle", origin="Upload"))
+    store.save_snapshot(SourceTree({}))
+    store.save_run(first)
+    store.save_run(later)
+    store.close()
+    async with serve(tmp_path, model) as client:
+        reply = await client.post("/api/runs/later/ask", json={"question": "Why?"})
+        assert "Negative inputs? Answer of the user: Never." in reply.json()["prompt"]

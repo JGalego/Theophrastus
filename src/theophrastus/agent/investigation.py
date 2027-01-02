@@ -283,7 +283,9 @@ class Investigation:
         objections = 0
         for number in range(1, limit + 1):
             engine = self._engines[item.engine]
-            self._report(f"Writing a {engine.title} specification, attempt {number}.", item.id)
+            article = "an" if engine.title.startswith("E") else "a"
+            writing = f"Writing {article} {engine.title} specification, attempt {number}."
+            self._report(writing, item.id)
             try:
                 specification = await self._specify(item, engine)
             except UnfinishedError as error:
