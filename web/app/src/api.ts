@@ -18,14 +18,34 @@ export interface Project {
   runs: RunSummary[];
 }
 
+export interface ModelStatus {
+  /** What the server calls this choice. */
+  id: string;
+  name: string;
+  provider: string;
+  /** Why it cannot be used, or empty. */
+  problem: string;
+}
+
 export interface Health {
+  /** Those to choose from, the default one first. */
+  models: ModelStatus[];
+  /** Where more models can be listed. */
+  models_file: string;
   version: string;
   model: string;
   /** Why the model cannot be used, or empty. */
   model_problem: string;
   /** Why no engine can run, or empty. */
   engine_problem: string;
-  engines: { name: string; title: string; strengths: string; homepage: string; ready: boolean }[];
+  engines: {
+    name: string;
+    title: string;
+    languages: string[];
+    strengths: string;
+    homepage: string;
+    ready: boolean;
+  }[];
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {

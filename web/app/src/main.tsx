@@ -3,10 +3,19 @@ import "@fontsource/ibm-plex-mono";
 import "../../shared/theme.css";
 import "../../shared/layout.css";
 import "./app.css";
-import { BookOpen, FolderClock, Settings, ShieldCheck } from "lucide-react";
+import {
+  BookOpen,
+  FlaskConical,
+  FolderClock,
+  MessageSquare,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import mark from "../../site/public/mark.svg?url";
+import { Chat } from "./Chat";
+import { ExamplePage, Examples } from "./Examples";
 import { NewRun } from "./NewRun";
 import { Projects } from "./Projects";
 import { RunPage } from "./RunPage";
@@ -15,6 +24,8 @@ import { Setup } from "./Setup";
 
 const PAGES = [
   { href: "/", title: "New", Icon: ShieldCheck, Page: NewRun },
+  { href: "/chat", title: "Chat", Icon: MessageSquare, Page: Chat },
+  { href: "/examples", title: "Examples", Icon: FlaskConical, Page: Examples },
   { href: "/projects", title: "Projects", Icon: FolderClock, Page: Projects },
   { href: "/setup", title: "Setup", Icon: Settings, Page: Setup },
 ];
@@ -22,7 +33,9 @@ const PAGES = [
 function App() {
   const path = usePath();
   const run = path.match(/^\/runs\/(\w+)$/)?.[1];
-  const page = PAGES.find(({ href }) => href === path);
+  const example = path.match(/^\/examples\/([\w-]+)$/)?.[1];
+  const chat = path.match(/^\/chat\/(\w+)$/)?.[1];
+  const page = PAGES.find(({ href }) => href === (chat ? "/chat" : path));
   return (
     <>
       <header>
@@ -49,7 +62,17 @@ function App() {
         </nav>
       </header>
       <main>
-        {run ? <RunPage key={run} id={run} /> : page ? <page.Page /> : <p>Nothing exists here.</p>}
+        {run ? (
+          <RunPage key={run} id={run} />
+        ) : chat ? (
+          <Chat head={chat} />
+        ) : example ? (
+          <ExamplePage key={example} name={example} />
+        ) : page ? (
+          <page.Page />
+        ) : (
+          <p>Nothing exists here.</p>
+        )}
       </main>
     </>
   );

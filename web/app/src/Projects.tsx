@@ -13,7 +13,7 @@ export function Projects() {
       <>
         <h1>Projects</h1>
         <p>
-          Nothing has been verified yet. <Link href="/">Start the first run</Link>
+          Nothing yet. <Link href="/">Start a run</Link>
         </p>
       </>
     );
@@ -31,7 +31,7 @@ export function Projects() {
         <input
           type="search"
           aria-label="Search"
-          placeholder="Search projects and objectives"
+          placeholder="Search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />

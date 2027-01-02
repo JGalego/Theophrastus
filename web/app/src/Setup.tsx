@@ -2,6 +2,14 @@ import { Check, Copy, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { type Health, useResource } from "./api";
 
+const LANGUAGES: Record<string, string> = {
+  c: "C",
+  cpp: "C++",
+  rust: "Rust",
+  verilog: "Verilog",
+  lean: "Lean",
+};
+
 /** Where the command line looks for the server unless it is told otherwise. */
 const DEFAULT_URL = "http://127.0.0.1:8080";
 
@@ -15,38 +23,55 @@ export function Setup() {
     <>
       <h1>Setup</h1>
       <section>
-        <h2>Model</h2>
-        <p>
-          <span aria-hidden="true">{health.model_problem ? "🔴" : "🟢"}</span>{" "}
-          <strong>{health.model}</strong> {health.model_problem || "is ready."}
+        <h2>Models</h2>
+        {health.models.map(({ id, name, provider, problem }) => (
+          <p key={id}>
+            <span role="img" aria-label={problem ? "Missing" : "Ready"}>
+              {problem ? "🔴" : "🟢"}
+            </span>{" "}
+            <strong>{id}</strong>{" "}
+            <span className="muted">
+              {name !== id && `${name}, `}
+              {provider}
+            </span>{" "}
+            {problem}
+          </p>
+        ))}
+        <p className="muted">
+          Add more in <code>{health.models_file}</code> and restart.{" "}
+          <a href="https://github.com/jgalego/Theophrastus/blob/main/docs/configuration.md#several-models">
+            How
+          </a>
         </p>
       </section>
       <section>
         <h2>Engines</h2>
         {health.engine_problem && (
           <p>
-            <span aria-hidden="true">🔴</span> {health.engine_problem} The engines run in its
-            containers. <a href="https://docs.docker.com/get-docker/">Get Docker</a>
+            <span aria-hidden="true">🔴</span> {health.engine_problem}{" "}
+            <a href="https://docs.docker.com/get-docker/">Get Docker</a>
           </p>
         )}
         <table className="engines">
           <tbody>
-            {health.engines.map(({ name, title, strengths, homepage, ready }) => (
-              <tr key={name}>
+            {health.engines.map(({ name, title, languages, strengths, homepage, ready }) => (
+              <tr key={name} title={strengths}>
                 <td>
                   <span role="img" aria-label={ready ? "Ready" : "Missing"}>
                     {ready ? "🟢" : "⚪"}
                   </span>{" "}
                   <a href={homepage}>{title}</a>
                 </td>
-                <td>{strengths}</td>
+                <td className="muted">
+                  {languages.map((language) => LANGUAGES[language] ?? language).join(", ")}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         {missing.length > 0 && !health.engine_problem && (
           <>
-            <p>Build the missing ones in a terminal:</p>
+            <p>Build the missing ones:</p>
             <Command
               text={`theophrastus engines build ${missing.map(({ name }) => name).join(" ")}`}
             />
@@ -59,11 +84,10 @@ export function Setup() {
       </section>
       <section>
         <h2>Coding agents</h2>
-        <p>
-          Connect Claude Code or Codex. Other agents can run <code>{mcp}</code>.
-        </p>
         <Command text={`claude mcp add theophrastus -- ${mcp}`} />
         <Command text={`codex mcp add theophrastus -- ${mcp}`} />
+        <p className="muted">Other agents</p>
+        <Command text={mcp} />
       </section>
       <p className="muted">
         Theophrastus {health.version} · <a href="/licences.txt">Licences</a>

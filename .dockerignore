@@ -1,4 +1,5 @@
 *
+!examples
 !hatch_build.py
 !LICENSE
 !NOTICE
@@ -11,6 +12,8 @@
 !web/shared
 !web/site/package.json
 !web/site/public/mark.svg
+!web/site/src/playground/examples.ts
+!web/site/src/playground/examples
 **/__pycache__
 **/node_modules
 src/theophrastus/static

@@ -7,6 +7,10 @@ RUN npm ci --workspace app
 COPY web/app app
 COPY web/shared shared
 COPY web/site/public/mark.svg site/public/
+# The application offers the examples of the website, which expects them next to its own folder.
+COPY web/site/src/playground/examples.ts site/src/playground/
+COPY web/site/src/playground/examples site/src/playground/examples
+COPY examples /examples
 RUN npm exec -- vite build app --outDir /static
 
 FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker

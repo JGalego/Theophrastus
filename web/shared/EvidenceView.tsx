@@ -78,6 +78,7 @@ function Violation({ counterexample, scene }: { counterexample: Counterexample; 
 function Record({ evidence }: { evidence: Evidence }) {
   const files = Object.entries({ ...evidence.inputs, ...evidence.artifacts });
   const tools = Object.entries(evidence.tools).map((tool) => tool.join(" "));
+  const { checks = [], coverage } = evidence;
   return (
     <details open={evidence.verdict === "error"}>
       <summary>Evidence</summary>
@@ -89,6 +90,29 @@ function Record({ evidence }: { evidence: Evidence }) {
           </a>
         ))}
       </p>
+      {coverage && (
+        <p className="muted">
+          Reached {coverage.reached} of {coverage.total} places.
+          {coverage.unreached_lines.length > 0 &&
+            ` Unreached lines: ${coverage.unreached_lines.join(", ")}.`}
+        </p>
+      )}
+      {checks.length > 0 && (
+        <ul className="checks">
+          {checks.map(({ description, status, location }, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the checks never change their order
+            <li key={index}>
+              <code>{status}</code> {description}
+              {location && (
+                <span className="muted">
+                  {" "}
+                  {location.path}:{location.line}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {evidence.command && <pre>{evidence.command}</pre>}
       {evidence.log && <pre>{evidence.log.trim()}</pre>}
     </details>

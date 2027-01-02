@@ -5,6 +5,7 @@ real engine.
 """
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
@@ -57,12 +58,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         form = request.get("response_format")
-        if form:
+        asked = "follow-up question" in request["messages"][-1]["content"]
+        thinking = "Two large readings do not fit into an int together."
+        if asked:
+            answer = "The sum of the two readings overflows before it is halved."
+        elif form:
             answer = json.dumps(FORMS[form["json_schema"]["schema"]["title"]])
         else:
             correcting = "found a defect" in request["messages"][-1]["content"]
             answer = f"```c\n{CORRECTION if correcting else HARNESS}\n```"
-        self._reply({"choices": [{"message": {"content": answer}}]})
+        # The plan is written slowly enough for a test to watch it.
+        planning = form and form["json_schema"]["schema"]["title"] == "Plan"
+        self._stream(thinking, answer, 0.25 if planning else 0)
+
+    def _stream(self, thinking: str, answer: str, pause: float) -> None:
+        """Sends the thinking word by word and then the answer, as server-sent events."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        words = thinking.split(" ")
+        deltas = [{"reasoning_content": f"{word} "} for word in words] + [{"content": answer}]
+        for delta in deltas:
+            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': delta}]})}\n\n".encode())
+            self.wfile.flush()
+            time.sleep(pause)
 
     def _reply(self, body: dict[str, Any]) -> None:
         self.send_response(200)

@@ -1,10 +1,17 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const URL = "http://127.0.0.1:8090";
 const MODEL = "http://127.0.0.1:8091";
+
+const DATA = mkdtempSync(join(tmpdir(), "theophrastus-"));
+// A second model to choose. It is the same scripted one under another name.
+writeFileSync(
+  join(DATA, "models.toml"),
+  `[second]\nprovider = "openai"\nurl = "${MODEL}"\nmodel = "scripted"\n`,
+);
 
 export default defineConfig({
   testDir: import.meta.dirname,
@@ -20,7 +27,7 @@ export default defineConfig({
       cwd: "..",
       url: `${URL}/api/health`,
       env: {
-        THEOPHRASTUS_DATA_DIR: mkdtempSync(join(tmpdir(), "theophrastus-")),
+        THEOPHRASTUS_DATA_DIR: DATA,
         THEOPHRASTUS_MODEL_PROVIDER: "openai",
         THEOPHRASTUS_MODEL_URL: MODEL,
         THEOPHRASTUS_MODEL_NAME: "scripted",

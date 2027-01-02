@@ -177,12 +177,47 @@ textarea {
   gap: 0.75rem;
 }
 
-.progress ol {
-  max-height: 20rem;
-  overflow: auto;
+.reply section {
+  margin: 0;
+}
+
+.progress section {
+  justify-items: stretch;
+  gap: 0.25rem;
+}
+
+/* Outranks the rule that removes the margins of sections in a reply. */
+.progress section + section {
   margin-top: 0.75rem;
-  padding: 0;
+}
+
+.progress h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.progress ol {
+  margin: 0;
+  padding: 0 0 0 0.75rem;
+  border-left: 2px solid var(--line);
   list-style: none;
+}
+
+.progress li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0;
+}
+
+.progress .took {
+  flex: none;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.long summary {
+  font-weight: 400;
 }
 
 .running::before {
@@ -205,6 +240,65 @@ textarea {
   to {
     opacity: 0.25;
   }
+}
+
+/* The answer stands out from everything that led to it. */
+.answer-card,
+.reply .answer-card {
+  gap: 1rem;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  scroll-margin-top: 1rem;
+}
+
+.answer-card h2 {
+  font-size: 1.5rem;
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.finding h3,
+.finding h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.finding h4 {
+  margin-top: 0.5rem;
+}
+
+.finding pre {
+  margin: 0;
+  overflow-x: auto;
+}
+
+.fails code {
+  display: inline-block;
+  margin-left: 0.75rem;
+}
+
+.answer-card .passes {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.passes .condition {
+  display: block;
+  color: var(--muted);
 }
 
 .filter {
@@ -263,6 +357,284 @@ textarea {
   margin-top: 0.5rem;
 }
 
+.examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.examples a {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.examples a:hover {
+  border-color: var(--accent);
+}
+
+section > .editor,
+section > .evidence {
+  width: 100%;
+}
+
+.thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.said {
+  justify-self: end;
+  max-width: 80%;
+  padding: 0.6rem 1rem;
+  border-radius: 16px;
+  background: var(--selected);
+  white-space: pre-wrap;
+}
+
+.reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.reply section:not(.answer-card) > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The input stays at the bottom of the window, however short the conversation is. */
+.composer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  gap: 0.5rem;
+  padding: 0.75rem max(1.5rem, (100% - 52rem) / 2) 1.25rem;
+  background: var(--paper);
+}
+
+.composer .suggestions {
+  margin: 0;
+}
+
+.suggestions .more {
+  align-self: center;
+  font-size: 0.9375rem;
+}
+
+.room {
+  height: 8rem;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.options:empty {
+  display: none;
+}
+
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.options .picker {
+  margin-left: auto;
+}
+
+.picker select {
+  min-width: 0;
+  max-width: 18rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+}
+
+.mode {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+}
+
+.mode input {
+  accent-color: var(--accent);
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachments li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 1.3;
+}
+
+.attachments li > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.attachments span {
+  display: grid;
+  min-width: 0;
+}
+
+.attachments strong {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachments small {
+  font-size: 0.75rem;
+}
+
+.composer .line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.composer textarea {
+  field-sizing: content;
+  max-height: 12rem;
+  resize: none;
+}
+
+.elapsed {
+  margin-left: 0.5rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.answered {
+  white-space: pre-wrap;
+}
+
+.model-log ol {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.reply pre,
+.model-log pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.writing {
+  display: grid;
+  justify-items: stretch;
+  margin-top: 0;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.writing p,
+.writing h3 {
+  margin: 0;
+}
+
+.writing h3 {
+  font-size: 0.875rem;
+}
+
+/* A height that does not grow, so that the page stays put while the model writes. */
+.stream {
+  height: 16rem;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.stream pre {
+  max-height: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+.form dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.form dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.form dd {
+  margin: 0;
+}
+
+.form ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.checks {
+  padding: 0;
+  list-style: none;
+}
+
 .engines td {
   padding: 0.4rem 1.5rem 0.4rem 0;
   vertical-align: top;
@@ -270,6 +642,10 @@ textarea {
 
 .engines td:first-child {
   white-space: nowrap;
+}
+
+.engines tr {
+  cursor: help;
 }
 
 @media (max-width: 40rem) {

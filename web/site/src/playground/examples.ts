@@ -31,6 +31,8 @@ export interface Example {
   language: Language;
   /** The module the specification is about. Only Verilog does not say it in the specification. */
   module?: string;
+  /** The function the specification is about, for the server to check. */
+  symbol?: string;
   question: string;
   source: string;
   specification: string;
@@ -63,6 +65,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Heartbleed",
     file: "heartbleed.c",
+    symbol: "heartbeat",
     language: "c",
     question: "Can a stranger read your memory?",
     source: heartbleed,
@@ -83,6 +86,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Leap year",
     file: "leap_year.c",
+    symbol: "is_leap_year_fast",
     language: "c",
     question: "Do both versions agree on every year?",
     source: leapYear,
@@ -100,6 +104,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Sorting",
     file: "sorting.c",
+    symbol: "sort",
     language: "c",
     question: "Does it sort every hand?",
     source: sorting,
@@ -112,6 +117,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Binary search",
     file: "binary_search.c",
+    symbol: "middle",
     language: "c",
     question: "Can the search leave its range?",
     source: search,
@@ -129,6 +135,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Bank transfer",
     file: "transfer.cpp",
+    symbol: "transfer",
     language: "cpp",
     question: "Can you make money out of nothing?",
     source: transfer,
@@ -152,6 +159,7 @@ export const EXAMPLES: [Example, ...Example[]] = [
   {
     name: "Order book",
     file: "order_book.rs",
+    symbol: "cost",
     language: "rust",
     question: "Can you get shares for free?",
     source: orderBook,

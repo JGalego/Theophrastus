@@ -13,9 +13,9 @@ const LANGUAGES: Record<string, Language> = {
 };
 const ORIGINS = {
   requested: "Requested",
-  added: "Added by Theophrastus",
-  existing: "Already in the sources",
-  narrowed: "Narrowed from an undecided property",
+  added: "Added",
+  existing: "From the sources",
+  narrowed: "Narrowed",
 };
 
 export function PropertyView({ property }: { property: Property }) {
@@ -29,7 +29,7 @@ export function PropertyView({ property }: { property: Property }) {
       </p>
       <p className="muted">
         {ORIGINS[property.origin]} for <code>{target.symbol}</code> in <code>{target.path}</code>.{" "}
-        {!basis.source && "The intent is inferred, so please confirm it."}
+        {!basis.source && "Inferred intent. Please confirm."}
         {basis.source && basis.quote !== property.statement && (
           <>
             {basis.source} says “{basis.quote}”
@@ -54,8 +54,7 @@ export function PropertyView({ property }: { property: Property }) {
           {property.earlier_violation && (
             <p>
               An earlier specification was violated: <Prose text={property.earlier_violation} /> The
-              model judged that specification wrong and wrote this one, so compare them before you
-              rely on the result.
+              model replaced it, so compare the two.
             </p>
           )}
           {decisive.specification && (
@@ -70,11 +69,11 @@ export function PropertyView({ property }: { property: Property }) {
           )}
         </>
       )}
-      {attempts.length > 1 && (
+      {(attempts.length > 1 || (!decisive && attempts.length > 0)) && (
         <details>
           <summary>All attempts</summary>
           <ol>
-            {attempts.map(({ number, evidence, diagnosis }) => (
+            {attempts.map(({ number, engine, specification, evidence, diagnosis }) => (
               <li key={number}>
                 <VerdictLabel verdict={evidence.verdict} /> <Prose text={evidence.reason} />
                 {diagnosis && (
@@ -83,6 +82,17 @@ export function PropertyView({ property }: { property: Property }) {
                     <Prose text={diagnosis} />
                   </span>
                 )}
+                <details>
+                  <summary>Attempt {number} in full</summary>
+                  {specification && (
+                    <Editor
+                      label={`Specification of attempt ${number}`}
+                      language={LANGUAGES[engine]}
+                      value={specification}
+                    />
+                  )}
+                  <EvidenceView evidence={evidence} />
+                </details>
               </li>
             ))}
           </ol>
@@ -99,13 +109,17 @@ export function PropertyView({ property }: { property: Property }) {
             With this change: <VerdictLabel verdict={property.fix.evidence.verdict} />{" "}
             <Prose text={property.fix.evidence.reason} />
           </p>
+          <details>
+            <summary>Check of the correction in full</summary>
+            <EvidenceView evidence={property.fix.evidence} />
+          </details>
         </details>
       )}
     </>
   );
 }
 
-function Patch({ text }: { text: string }) {
+export function Patch({ text }: { text: string }) {
   const kinds: Record<string, string> = { "+": "added", "-": "removed" };
   return (
     <pre>
