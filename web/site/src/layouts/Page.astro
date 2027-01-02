@@ -19,6 +19,9 @@ interface Props {
 const { title, description, markdown } = Astro.props;
 const playground = url("playground/");
 const documentation = url("docs/");
+const canonical = new URL(Astro.url.pathname, Astro.site);
+// A link preview needs the full address of its picture.
+const card = new URL(url("card.png"), Astro.site);
 ---
 
 <!doctype html>
@@ -31,7 +34,15 @@ const documentation = url("docs/");
     <meta name="color-scheme" content="light dark" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Theophrastus" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tests pass. Proofs hold." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href={canonical} />
     {markdown && <link rel="alternate" type="text/markdown" href={url(markdown)} />}
     <link rel="icon" type="image/svg+xml" href={url("mark.svg")} />
   </head>

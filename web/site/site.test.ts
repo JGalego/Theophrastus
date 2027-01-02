@@ -148,6 +148,15 @@ test("has no broken links", async ({ page }) => {
   expect(seen.size).toBeGreaterThan(30);
 });
 
+test("has a picture for link previews", async ({ page }) => {
+  await page.goto("./");
+  const picture = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const { origin, pathname } = new URL(picture ?? "");
+  expect(origin).toBe("https://theophrastus.fun");
+  const reply = await page.request.get(pathname);
+  expect(reply.headers()["content-type"]).toBe("image/png");
+});
+
 test("shows an example before any script has arrived", async ({ browser }) => {
   const page = await browser.newPage({ javaScriptEnabled: false });
   await page.goto("playground/");
